@@ -1,0 +1,31 @@
+# Секреты и окружение
+.env
+.env.*
+!.env.example
+
+# Зависимости
+node_modules/
+.pnpm-store/
+
+# Сборки и кэш
+dist/
+build/
+.next/
+.expo/
+web-build/
+coverage/
+*.tsbuildinfo
+
+# Логи
+logs/
+*.log
+pnpm-debug.log*
+
+# Тесты
+playwright-report/
+test-results/
+
+# IDE и ОС
+.idea/
+.DS_Store
+Thumbs.db
