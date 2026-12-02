@@ -18,9 +18,9 @@
 | ОС             | Windows 11            | ✅ PowerShell |
 | Git            | 2.40+                 | ✅            |
 | GitHub         | публичный репозиторий | ✅            |
-| Node.js        | 20/22 LTS             | ⬜ проверить  |
-| pnpm           | 9+ (через corepack)   | ⬜ проверить  |
-| Docker Desktop | WSL2, для PostgreSQL  | ⬜ проверить  |
+| Node.js        | 20/22 LTS             | ✅ проверить  |
+| pnpm           | 9+ (через corepack)   | ✅ проверить  |
+| Docker Desktop | WSL2, для PostgreSQL  | ✅ проверить  |
 | VS Code        | актуальная            | ✅            |
 
 Команды проверки: `node -v`, `pnpm -v`, `docker --version`, `git --version`.
