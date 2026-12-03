@@ -82,3 +82,24 @@ refresh (хранится только хеш); RBAC и проверка вла�
 
 Решение: Windows 11 + PowerShell + VS Code. Все команды в документации и
 README приводятся для PowerShell (и дублируются для bash/macOS/Linux).
+
+## ADR-013. TypeScript: стабильная линейка 5.x
+
+Контекст: TypeScript 7.0 (нативный компилятор) не поддерживается
+typescript-eslint 8.x; линейка 6.x неполная и не подтверждена тулчейнами
+(NestJS/Next.js/Expo). Первоначальная попытка закрепить 6.x дала
+ERR_PNPM_NO_MATCHING_VERSION (^6.3.3 не существует).
+Решение: во всём монорепо используется последняя стабильная TypeScript 5.x
+(`pnpm add -w -D typescript@5` и `pnpm add -r -D typescript@5`), версии
+фиксируются lock-файлом. Соответствует требованию ТЗ «стабильные
+совместимые версии».
+Последствия: пересмотреть не ранее, чем typescript-eslint и все тулчейны
+официально поддержат TS 7; до тех пор не обновлять мажор.
+
+## ADR-014. Локальная инфраструктура: Docker Desktop (WSL 2)
+
+Контекст: отдельный дистрибутив Ubuntu не требуется; Docker Desktop
+установлен и работает, данные перенесены на диск E:.
+Решение: разработка через Docker Desktop (бэкенд WSL 2),
+Disk image location = E:\Docker\data; compose-сервисы postgres:16-alpine
+и redis:7-alpine. Отдельный Ubuntu в WSL не используется.
