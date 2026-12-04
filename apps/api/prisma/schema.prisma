@@ -1,15 +1,425 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
-
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+// ==================== ПОЛЬЗОВАТЕЛИ И СЕССИИ ====================
+
+model User {
+  id               String         @id @default(uuid()) @db.Uuid
+  email            String?        @unique
+  passwordHash     String?        @map("password_hash")
+  displayName      String?        @map("display_name")
+  preferredLocale  String         @default("ru") @map("preferred_locale")
+  status           UserStatus     @default(active)
+  emailVerifiedAt  DateTime?      @map("email_verified_at") @db.Timestamptz(6)
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt        DateTime?      @map("deleted_at") @db.Timestamptz(6)
+
+  settings         UserSettings?
+  authIdentities   AuthIdentity[]
+  refreshSessions  RefreshSession[]
+  bookmarks        Bookmark[]
+  notes            Note[]
+  userReadingPlans UserReadingPlan[]
+  personalPrayers  PersonalPrayer[]
+  roles            UserRole[]
+  auditLogsAsActor AuditLog[]     @relation("AuditActor")
+  approvedTranslations BibleTranslation[] @relation("ApprovedBy")
+  contentImportJobs ContentImportJob[]    @relation("CreatedBy")
+
+  @@index([status])
+  @@map("users")
+}
+
+enum UserStatus {
+  active
+  suspended
+  deleted
+}
+
+model UserSettings {
+  id                   String   @id @default(uuid()) @db.Uuid
+  userId               String   @unique @map("user_id") @db.Uuid
+  theme                Theme    @default(system)
+  bibleFontSize        Int      @default(16) @map("bible_font_size")
+  notificationsEnabled Boolean  @default(true) @map("notifications_enabled")
+  privacySettings      Json     @default("{}") @map("privacy_settings")
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+enum Theme {
+  system
+  light
+  dark
+}
+
+model AuthIdentity {
+  id              String   @id @default(uuid()) @db.Uuid
+  userId          String   @map("user_id") @db.Uuid
+  provider        String
+  providerSubject String   @map("provider_subject")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerSubject])
+  @@index([userId])
+  @@map("auth_identities")
+}
+
+model RefreshSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  tokenHash   String    @map("token_hash")
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(6)
+  deviceLabel String?   @map("device_label")
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("refresh_sessions")
+}
+
+// ==================== БИБЛИЯ ====================
+
+model BibleTranslation {
+  id               String             @id @default(uuid()) @db.Uuid
+  code             String             @unique
+  name             String
+  abbreviation     String
+  languageCode     String             @map("language_code")
+  publisher        String
+  sourceName       String             @map("source_name")
+  licenseType      String             @map("license_type")
+  licenseReference String?            @map("license_reference")
+  attributionText  String             @map("attribution_text")
+  territoryRules   Json?              @map("territory_rules")
+  permissions      Json
+  rightsStatus     TranslationRightsStatus @default(draft) @map("rights_status")
+  approvedBy       String?            @map("approved_by") @db.Uuid
+  approvedAt       DateTime?          @map("approved_at") @db.Timestamptz(6)
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  approver         User?              @relation("ApprovedBy", fields: [approvedBy], references: [id])
+  verses           BibleVerse[]
+  bookmarks        Bookmark[]
+  notes            Note[]
+  devotionals      Devotional[]
+  contentImportJobs ContentImportJob[]
+
+  @@index([rightsStatus])
+  @@index([languageCode])
+  @@map("bible_translations")
+}
+
+enum TranslationRightsStatus {
+  draft
+  pending_review
+  approved
+  suspended
+  rejected
+}
+
+model BibleBook {
+  id            String    @id @default(uuid()) @db.Uuid
+  canonicalCode String    @unique @map("canonical_code")
+  nameKey       String    @map("name_key")
+  testament     Testament
+  sortOrder     Int       @map("sort_order")
+  chapterCount  Int       @map("chapter_count")
+
+  verses        BibleVerse[]
+  bookmarks     Bookmark[]
+  notes         Note[]
+  devotionals   Devotional[]
+
+  @@index([testament, sortOrder])
+  @@map("bible_books")
+}
+
+enum Testament {
+  old
+  new
+  other
+}
+
+model BibleVerse {
+  id            String   @id @default(uuid()) @db.Uuid
+  translationId String   @map("translation_id") @db.Uuid
+  bookId        String   @map("book_id") @db.Uuid
+  chapterNumber Int      @map("chapter_number")
+  verseNumber   Int      @map("verse_number")
+  text          String
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  translation   BibleTranslation @relation(fields: [translationId], references: [id], onDelete: Cascade)
+  book          BibleBook        @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([translationId, bookId, chapterNumber, verseNumber])
+  @@index([translationId, bookId, chapterNumber, verseNumber])
+  @@map("bible_verses")
+}
+
+// ==================== ЛИЧНЫЕ ДАННЫЕ ====================
+
+model Bookmark {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @map("user_id") @db.Uuid
+  translationId String   @map("translation_id") @db.Uuid
+  bookId        String   @map("book_id") @db.Uuid
+  chapterNumber Int      @map("chapter_number")
+  startVerse    Int      @map("start_verse")
+  endVerse      Int?     @map("end_verse")
+  label         String?
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user          User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  translation   BibleTranslation @relation(fields: [translationId], references: [id], onDelete: Restrict)
+  book          BibleBook        @relation(fields: [bookId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([userId, translationId, bookId, chapterNumber])
+  @@map("bookmarks")
+}
+
+model Note {
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @map("user_id") @db.Uuid
+  translationId String?   @map("translation_id") @db.Uuid
+  bookId        String?   @map("book_id") @db.Uuid
+  chapterNumber Int?      @map("chapter_number")
+  verseNumber   Int?      @map("verse_number")
+  title         String?
+  body          String
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user          User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  translation   BibleTranslation? @relation(fields: [translationId], references: [id], onDelete: SetNull)
+  book          BibleBook?        @relation(fields: [bookId], references: [id], onDelete: SetNull)
+
+  @@index([userId, updatedAt(sort: Desc)])
+  @@index([userId, translationId, bookId, chapterNumber, verseNumber])
+  @@map("notes")
+}
+
+// ==================== ПЛАНЫ ЧТЕНИЯ ====================
+
+model ReadingPlan {
+  id            String          @id @default(uuid()) @db.Uuid
+  slug          String          @unique
+  titleKey      String          @map("title_key")
+  descriptionKey String         @map("description_key")
+  durationDays  Int             @map("duration_days")
+  status        PlanStatus      @default(draft)
+  createdAt     DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  days          ReadingPlanDay[]
+  userPlans     UserReadingPlan[]
+
+  @@index([status])
+  @@map("reading_plans")
+}
+
+enum PlanStatus {
+  draft
+  published
+  archived
+}
+
+model ReadingPlanDay {
+  id       String      @id @default(uuid()) @db.Uuid
+  planId   String      @map("plan_id") @db.Uuid
+  dayNumber Int        @map("day_number")
+  readings Json        // нормализованные ссылки на отрывки: [{translationId, bookCode, chapterNumber}]
+
+  plan     ReadingPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, dayNumber])
+  @@map("reading_plan_days")
+}
+
+model UserReadingPlan {
+  id         String                @id @default(uuid()) @db.Uuid
+  userId     String                @map("user_id") @db.Uuid
+  planId     String                @map("plan_id") @db.Uuid
+  startedAt  DateTime              @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt DateTime?            @map("completed_at") @db.Timestamptz(6)
+  status     UserReadingPlanStatus @default(active)
+
+  user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan       ReadingPlan           @relation(fields: [planId], references: [id], onDelete: Restrict)
+  progress   UserReadingProgress[]
+
+  @@index([userId, status])
+  @@map("user_reading_plans")
+}
+
+enum UserReadingPlanStatus {
+  active
+  completed
+  paused
+  abandoned
+}
+
+model UserReadingProgress {
+  id                String            @id @default(uuid()) @db.Uuid
+  userReadingPlanId String            @map("user_reading_plan_id") @db.Uuid
+  dayNumber         Int               @map("day_number")
+  completedAt       DateTime?         @map("completed_at") @db.Timestamptz(6)
+
+  userReadingPlan   UserReadingPlan   @relation(fields: [userReadingPlanId], references: [id], onDelete: Cascade)
+
+  @@unique([userReadingPlanId, dayNumber])
+  @@map("user_reading_progress")
+}
+
+// ==================== КОНТЕНТ И МОЛИТВА ====================
+
+model Devotional {
+  id              String          @id @default(uuid()) @db.Uuid
+  locale          String
+  title           String
+  body            String
+  authorName      String?         @map("author_name")
+  sourceReference String?         @map("source_reference")
+  translationId   String?         @map("translation_id") @db.Uuid
+  bookId          String?         @map("book_id") @db.Uuid
+  chapterNumber   Int?            @map("chapter_number")
+  verseNumber     Int?            @map("verse_number")
+  publishAt       DateTime        @map("publish_at") @db.Timestamptz(6)
+  status          DevotionalStatus @default(draft)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  translation     BibleTranslation? @relation(fields: [translationId], references: [id], onDelete: SetNull)
+  book            BibleBook?        @relation(fields: [bookId], references: [id], onDelete: SetNull)
+
+  @@index([locale, status, publishAt])
+  @@map("devotionals")
+}
+
+enum DevotionalStatus {
+  draft
+  scheduled
+  published
+  archived
+}
+
+model PrayerMaterial {
+  id              String           @id @default(uuid()) @db.Uuid
+  locale          String
+  category        String
+  title           String
+  body            String
+  sourceReference String?          @map("source_reference")
+  status          PrayerMaterialStatus @default(draft)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([locale, status])
+  @@map("prayer_materials")
+}
+
+enum PrayerMaterialStatus {
+  draft
+  published
+  archived
+}
+
+model PersonalPrayer {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  title     String?
+  body      String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("personal_prayers")
+}
+
+// ==================== АДМИНИСТРИРОВАНИЕ ====================
+
+model Role {
+  id   String @id @default(uuid()) @db.Uuid
+  code String @unique
+  name String
+
+  users UserRole[]
+
+  @@map("roles")
+}
+
+model UserRole {
+  userId  String @map("user_id") @db.Uuid
+  roleId  String @map("role_id") @db.Uuid
+
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role    Role   @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id") @db.Uuid
+  metadata    Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  actorUser   User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([actorUserId])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+model ContentImportJob {
+  id              String           @id @default(uuid()) @db.Uuid
+  translationId   String           @map("translation_id") @db.Uuid
+  sourceReference String           @map("source_reference")
+  status          ImportJobStatus  @default(pending)
+  startedAt       DateTime?        @map("started_at") @db.Timestamptz(6)
+  finishedAt      DateTime?        @map("finished_at") @db.Timestamptz(6)
+  errorSummary    String?          @map("error_summary")
+  createdBy       String           @map("created_by") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  translation     BibleTranslation @relation(fields: [translationId], references: [id], onDelete: Restrict)
+  creator         User             @relation("CreatedBy", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@index([status])
+  @@index([translationId])
+  @@map("content_import_jobs")
+}
+
+enum ImportJobStatus {
+  pending
+  running
+  succeeded
+  failed
+  cancelled
 }
