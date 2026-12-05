@@ -1,0 +1,19 @@
+{
+  "title": "Библия",
+  "translations": "Переводы",
+  "books": "Книги",
+  "chapters": "Главы",
+  "searchPlaceholder": "Поиск по стихам…",
+  "searchFilterBook": "Фильтр по книге",
+  "attribution": "Источник: {{publisher}}, {{translation}}",
+  "rightsNotice": "Текст предоставлен правообладателем. Условия использования указаны в сведениях о переводе.",
+  "fontSize": "Размер текста",
+  "theme": "Тема чтения",
+  "bookmarks": "Закладки",
+  "notes": "Заметки",
+  "addBookmark": "Добавить закладку",
+  "guestSavePrompt": "Чтобы сохранить закладку, войдите или зарегистрируйтесь.",
+  "oldTestament": "Ветхий Завет",
+  "newTestament": "Новый Завет",
+  "chapterOf": "Глава {{current}} из {{total}}"
+}

@@ -16,6 +16,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "echo \"no tests yet\""
   },
+  "dependencies": {
+    "i18next": "^25.0.0"
+  },
   "devDependencies": {
     "typescript": "^5.9.3"
   }

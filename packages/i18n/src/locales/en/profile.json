@@ -1,0 +1,19 @@
+{
+  "title": "Profile",
+  "guestStatus": "Guest mode",
+  "account": "Account",
+  "language": "Interface language",
+  "theme": "Theme",
+  "themeSystem": "Follow system",
+  "themeLight": "Light",
+  "themeDark": "Dark",
+  "bibleFontSize": "Bible font size",
+  "notifications": "Notifications",
+  "sessions": "Manage sessions",
+  "deleteAccount": "Delete account",
+  "logout": "Sign out",
+  "rulesLink": "Community rules",
+  "privacyLink": "Privacy policy",
+  "signIn": "Sign in",
+  "register": "Register"
+}

@@ -1,0 +1,19 @@
+{
+  "title": "Профиль",
+  "guestStatus": "Гостевой режим",
+  "account": "Аккаунт",
+  "language": "Язык интерфейса",
+  "theme": "Тема",
+  "themeSystem": "Как в системе",
+  "themeLight": "Светлая",
+  "themeDark": "Тёмная",
+  "bibleFontSize": "Размер текста Библии",
+  "notifications": "Уведомления",
+  "sessions": "Управление сессиями",
+  "deleteAccount": "Удалить аккаунт",
+  "logout": "Выйти",
+  "rulesLink": "Правила сообщества",
+  "privacyLink": "Политика конфиденциальности",
+  "signIn": "Войти",
+  "register": "Регистрация"
+}

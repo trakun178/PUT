@@ -1,0 +1,29 @@
+{
+  "appName": "PUT",
+  "tagline": "Faith. Prayer. Unity.",
+  "actions": {
+    "continue": "Continue",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "back": "Back",
+    "retry": "Retry",
+    "close": "Close",
+    "skip": "Skip"
+  },
+  "states": {
+    "loading": "Loading…",
+    "empty": "Nothing here yet",
+    "errorNetwork": "Cannot reach the server. Check your connection and try again.",
+    "errorAccess": "You do not have permission for this action.",
+    "noResults": "No results found."
+  },
+  "languages": {
+    "ru": "Русский",
+    "en": "English"
+  },
+  "pluralExamples": {
+    "bookmarks_one": "{{count}} bookmark",
+    "bookmarks_other": "{{count}} bookmarks"
+  }
+}

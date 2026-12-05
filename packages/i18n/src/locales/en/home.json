@@ -1,0 +1,16 @@
+{
+  "greetingMorning": "Good morning",
+  "greetingDay": "Good afternoon",
+  "greetingEvening": "Good evening",
+  "todayDate": "Today, {{date}}",
+  "verseOfDay": "Verse of the Day",
+  "verseContext": "Read in context",
+  "devotionalToday": "Devotion of the Day",
+  "devotionalAuthor": "By {{author}}",
+  "startPrayer": "Start praying",
+  "continueReading": "Continue reading",
+  "readingPlans": "Reading plans",
+  "recommended": "Recommended resources",
+  "communityPrayers": "Community prayer requests",
+  "soonBadge": "Coming soon"
+}

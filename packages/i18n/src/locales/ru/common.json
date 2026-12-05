@@ -1,0 +1,31 @@
+{
+  "appName": "ПУТЬ",
+  "tagline": "Вера. Молитва. Единство.",
+  "actions": {
+    "continue": "Продолжить",
+    "cancel": "Отмена",
+    "save": "Сохранить",
+    "delete": "Удалить",
+    "back": "Назад",
+    "retry": "Повторить",
+    "close": "Закрыть",
+    "skip": "Пропустить"
+  },
+  "states": {
+    "loading": "Загрузка…",
+    "empty": "Пока пусто",
+    "errorNetwork": "Нет соединения с сервером. Проверьте интернет и попробуйте снова.",
+    "errorAccess": "Недостаточно прав для этого действия.",
+    "noResults": "Ничего не найдено."
+  },
+  "languages": {
+    "ru": "Русский",
+    "en": "English"
+  },
+  "pluralExamples": {
+    "bookmarks_one": "{{count}} закладка",
+    "bookmarks_few": "{{count}} закладки",
+    "bookmarks_many": "{{count}} закладок",
+    "bookmarks_other": "{{count}} закладок"
+  }
+}

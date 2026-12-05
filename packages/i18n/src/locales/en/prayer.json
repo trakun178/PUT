@@ -1,0 +1,16 @@
+{
+  "title": "Prayer",
+  "materials": "Prayer materials",
+  "personalJournal": "Personal prayer journal",
+  "newEntry": "New entry",
+  "entryTitleOptional": "Title (optional)",
+  "entryBody": "Prayer text",
+  "privacyNote": "Your personal prayers are private and never visible to other users.",
+  "categories": {
+    "all": "All",
+    "family": "Family",
+    "health": "Health",
+    "work": "Work",
+    "other": "Other"
+  }
+}

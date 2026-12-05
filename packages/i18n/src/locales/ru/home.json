@@ -1,0 +1,16 @@
+{
+  "greetingMorning": "Доброе утро",
+  "greetingDay": "Добрый день",
+  "greetingEvening": "Добрый вечер",
+  "todayDate": "Сегодня, {{date}}",
+  "verseOfDay": "Стих дня",
+  "verseContext": "Читать в контексте",
+  "devotionalToday": "Размышление дня",
+  "devotionalAuthor": "Автор: {{author}}",
+  "startPrayer": "Начать молитву",
+  "continueReading": "Продолжить чтение",
+  "readingPlans": "Планы чтения",
+  "recommended": "Рекомендуемые материалы",
+  "communityPrayers": "Молитвенные просьбы сообщества",
+  "soonBadge": "Скоро"
+}

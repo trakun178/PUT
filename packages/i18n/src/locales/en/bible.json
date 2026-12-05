@@ -1,0 +1,19 @@
+{
+  "title": "Bible",
+  "translations": "Translations",
+  "books": "Books",
+  "chapters": "Chapters",
+  "searchPlaceholder": "Search scriptures…",
+  "searchFilterBook": "Filter by book",
+  "attribution": "Source: {{publisher}}, {{translation}}",
+  "rightsNotice": "Text provided by the rights holder. Terms are listed in translation details.",
+  "fontSize": "Font size",
+  "theme": "Reading theme",
+  "bookmarks": "Bookmarks",
+  "notes": "Notes",
+  "addBookmark": "Add bookmark",
+  "guestSavePrompt": "Sign in or register to save bookmarks.",
+  "oldTestament": "Old Testament",
+  "newTestament": "New Testament",
+  "chapterOf": "Chapter {{current}} of {{total}}"
+}
