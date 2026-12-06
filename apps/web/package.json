@@ -9,9 +9,13 @@
     "lint": "eslint"
   },
   "dependencies": {
+    "@put/i18n": "workspace:*",
+    "@put/design-tokens": "workspace:*",
+    "@put/ui": "workspace:*",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-i18next": "^18.0.3"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

@@ -68,3 +68,5 @@ export function getI18n(): I18nInstance {
   if (!instance) throw new Error('i18n is not initialized. Call initI18n() first.');
   return instance;
 }
+
+export type { I18nInstance };
