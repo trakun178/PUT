@@ -2,19 +2,42 @@ import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
+import { rateLimit } from 'express-rate-limit';
+import type {
+  Request as ExpressRequest,
+  Response as ExpressResponse,
+} from 'express';
 import { AppModule } from './app.module.js';
 import { HttpApiErrorFilter } from './common/http-api-error.filter.js';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
-  // Глобальный префикс по TЗ §9
   app.setGlobalPrefix('api/v1');
+  app.use(helmet({ contentSecurityPolicy: false }));
+  app.use(cookieParser());
 
-  // Единый формат ошибок
+  // Rate limit на чувствительные операции (ТЗ §11). Ключ по умолчанию IPv6-безопасен.
+  const sensitiveLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    limit: 20,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (_req: ExpressRequest, res: ExpressResponse) => {
+      res
+        .status(429)
+        .json({
+          code: 'too_many_requests',
+          message: 'Rate limit exceeded, try again later',
+        });
+    },
+  });
+  app.use('/api/v1/auth/login', sensitiveLimiter);
+  app.use('/api/v1/auth/register', sensitiveLimiter);
+
   app.useGlobalFilters(new HttpApiErrorFilter());
-
-  // Валидация входящих запросов (расширим Zod-схемами на Этапе 5)
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -23,7 +46,6 @@ async function bootstrap() {
     }),
   );
 
-  // CORS для локальных фронтендов (web/admin/mobile)
   app.enableCors({
     origin: [
       'http://localhost:3000',
@@ -34,15 +56,16 @@ async function bootstrap() {
     credentials: true,
   });
 
-  // OpenAPI/Swagger
   const config = new DocumentBuilder()
     .setTitle('ПУТЬ API')
     .setDescription(
       'Христианская цифровая платформа — Вера. Молитва. Единство.',
     )
     .setVersion('1.0')
+    .addTag('auth')
     .addTag('health')
     .addTag('bible')
+    .addBearerAuth()
     .build();
   const document = SwaggerModule.createDocument(app, config);
   SwaggerModule.setup('api/v1/docs', app, document);
