@@ -11,7 +11,11 @@ export class LocalStrategy extends PassportStrategy(Strategy, 'local') {
 
   async validate(email: string, password: string) {
     try {
-      return await this.authService.login({ email, password });
+      return await this.authService.login({
+        email,
+        password,
+        sessionType: 'browser',
+      });
     } catch {
       throw new UnauthorizedException({
         code: 'invalid_credentials',

@@ -18,6 +18,7 @@ import { loginSchema, type LoginDto } from './dto/login.dto.js';
 import { refreshSchema, type RefreshDto } from './dto/refresh.dto.js';
 
 const REFRESH_COOKIE = 'put_rt';
+type SessionType = 'browser' | 'persistent';
 const ACCESS_HEADER = 'x-access-token';
 
 @ApiTags('auth')
@@ -44,6 +45,7 @@ export class AuthController {
       res,
       result.tokens.refreshToken,
       result.tokens.refreshTokenExpiresAt,
+      dto.sessionType,
     );
     res.setHeader(ACCESS_HEADER, result.tokens.accessToken);
     return { user: result.user, accessToken: result.tokens.accessToken };
@@ -65,6 +67,7 @@ export class AuthController {
       res,
       result.tokens.refreshToken,
       result.tokens.refreshTokenExpiresAt,
+      dto.sessionType,
     );
     return { user: result.user, accessToken: result.tokens.accessToken };
   }
@@ -95,11 +98,15 @@ export class AuthController {
         message: 'No refresh token provided',
       });
     }
+    const sessionType: SessionType =
+      (req.body as { sessionType?: SessionType } | undefined)?.sessionType ??
+      'browser';
     const result = await this.authService.refresh(token);
     this.setRefreshCookie(
       res,
       result.tokens.refreshToken,
       result.tokens.refreshTokenExpiresAt,
+      sessionType,
     );
     return { user: result.user, accessToken: result.tokens.accessToken };
   }
@@ -125,13 +132,22 @@ export class AuthController {
     return this.authService.me(user.userId);
   }
 
-  private setRefreshCookie(res: Response, value: string, expires: Date) {
+  private setRefreshCookie(
+    res: Response,
+    value: string,
+    expires: Date,
+    sessionType: 'browser' | 'persistent',
+  ) {
     res.cookie(REFRESH_COOKIE, value, {
-      httpOnly: true, // недоступен JS — защита от XSS (TЗ §11)
+      httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite: 'strict', // защита от CSRF
-      maxAge: expires.getTime() - Date.now(),
-      path: '/api/v1/auth', // отправляется только на auth-эндпоинты
+      sameSite: 'strict',
+      // browser = сессионная cookie (умирает с закрытием браузера),
+      // persistent = 30 дней (мобильное приложение, TЗ §5).
+      ...(sessionType === 'persistent'
+        ? { maxAge: expires.getTime() - Date.now() }
+        : {}),
+      path: '/api/v1/auth',
     });
   }
 }

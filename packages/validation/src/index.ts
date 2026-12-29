@@ -31,9 +31,11 @@ export const registerSchema = z.object({
   password: z.string().min(8).max(128),
   displayName: z.string().trim().min(2).max(60).optional(),
   locale: localeSchema.default('ru'),
+  sessionType: z.enum(['browser', 'persistent']).default('browser'),
 });
 
 export const loginSchema = z.object({
   email: z.string().trim().email(),
   password: z.string().min(1),
+  sessionType: z.enum(['browser', 'persistent']).default('browser'),
 });

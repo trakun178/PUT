@@ -34,13 +34,16 @@ export async function apiRegister(input: {
 }): Promise<AuthPayload> {
   const dto = registerSchema.parse(input);
   return api.post<AuthPayload>('/auth/register', dto);
+  sessionType: 'browser' as const;
 }
 
 export async function apiLogin(input: { email: string; password: string }): Promise<AuthPayload> {
   const dto = loginSchema.parse(input);
   return api.post<AuthPayload>('/auth/login', dto);
+  sessionType: 'browser' as const;
 }
 
 export async function apiRefresh(): Promise<AuthPayload> {
-  return api.post<AuthPayload>('/auth/refresh', {});
+  return api.post<AuthPayload>('/auth/refresh', { sessionType: 'browser' });
+  sessionType: 'browser' as const;
 }

@@ -8,7 +8,9 @@ import {
 import { ApiOperation, ApiResponse, ApiQuery, ApiParam } from '@nestjs/swagger';
 import { BibleBooksService } from './bible-books.service.js';
 import { BookDto } from './dto/book.dto.js';
+import { Public } from '../auth/guards/public.decorator.js';
 
+@Public()
 @Controller('bible/books')
 export class BibleBooksController {
   constructor(private readonly service: BibleBooksService) {}

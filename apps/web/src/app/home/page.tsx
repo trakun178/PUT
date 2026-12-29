@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { LoadingState, EmptyState, ErrorState, Card, Button } from '@put/ui';
 import { useAuth } from '@/lib/auth-context';
 import { useTheme } from '@put/ui';
+import Link from 'next/link';
 
 type State = 'loading' | 'success' | 'empty' | 'error';
 
@@ -59,12 +60,17 @@ export default function HomePage() {
               <span style={{ color: tokens.textSecondary }}>
                 {t('auth:signedInAs', { email: user.email })}
               </span>
+              <Link href="/account" style={{ color: tokens.link }}>
+                {t('profile:myAccount')}
+              </Link>
               <Button variant="ghost" size="sm" onClick={() => void signOut()}>
                 {t('auth:signOut')}
               </Button>
             </>
           ) : (
-            <span style={{ color: tokens.textSecondary }}>{t('profile:guestStatus')}</span>
+            <Link href="/account" style={{ color: tokens.link }}>
+              {t('profile:myAccount')}
+            </Link>
           )}
         </div>
       </header>
