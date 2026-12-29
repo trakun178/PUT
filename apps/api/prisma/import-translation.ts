@@ -3,6 +3,18 @@ import { readFileSync } from 'node:fs';
 
 const prisma = new PrismaClient();
 
+type VerseCell = string | { n: number; text: string };
+
+interface ImportChapter {
+  number: number;
+  verses: VerseCell[];
+}
+
+interface ImportBook {
+  code: string;
+  chapters: ImportChapter[];
+}
+
 interface ImportFile {
   translation: {
     code: string;
@@ -15,10 +27,10 @@ interface ImportFile {
     licenseReference?: string;
     attributionText: string;
   };
-  books: Array<{ code: string; chapters: string[][] }>;
+  books: ImportBook[];
 }
 
-async function main() {
+async function main(): Promise<void> {
   const file = process.argv[2];
   if (!file)
     throw new Error(
@@ -47,7 +59,7 @@ async function main() {
 
   if (!isPublicDomain) {
     console.log(
-      'Лицензия не public_domain: перевод сохранён со статусом pending_review, стихи не импортированы (ТЗ §2.1).',
+      'Лицензия не public_domain: статус pending_review, стихи не импортированы (ТЗ §2.1).',
     );
     return;
   }
@@ -63,19 +75,18 @@ async function main() {
       );
       continue;
     }
-    for (let ci = 0; ci < bookFile.chapters.length; ci++) {
-      const verses = bookFile.chapters[ci];
+    for (const ch of bookFile.chapters) {
       await prisma.bibleVerse.createMany({
-        data: verses.map((text, vi) => ({
+        data: ch.verses.map((cell, i) => ({
           translationId: translation.id,
           bookId: book.id,
-          chapterNumber: ci + 1,
-          verseNumber: vi + 1,
-          text,
+          chapterNumber: ch.number,
+          verseNumber: typeof cell === 'string' ? i + 1 : cell.n,
+          text: typeof cell === 'string' ? cell : cell.text,
         })),
         skipDuplicates: true,
       });
-      total += verses.length;
+      total += ch.verses.length;
     }
   }
   console.log(
