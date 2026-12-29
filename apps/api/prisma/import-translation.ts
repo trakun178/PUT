@@ -30,6 +30,16 @@ interface ImportFile {
   books: ImportBook[];
 }
 
+interface ApocryphaImportBook {
+  code: string;
+  titleText: string;
+  chapters: ImportChapter[];
+}
+interface ApocryphaImportFile {
+  translation: ImportFile['translation'];
+  apocryphaBooks: ApocryphaImportBook[];
+}
+
 async function main(): Promise<void> {
   const file = process.argv[2];
   if (!file)
@@ -37,6 +47,53 @@ async function main(): Promise<void> {
       'Использование: tsx prisma/import-translation.ts <file.json>',
     );
   const data = JSON.parse(readFileSync(file, 'utf8')) as ImportFile;
+
+  if ('apocryphaBooks' in data) {
+    const apk = data as unknown as ApocryphaImportFile;
+    // Перевод-носитель апокрифов должен существовать (SYNOD уже импортирован как канон).
+    const translation = await prisma.bibleTranslation.findUnique({
+      where: { code: apk.translation.code },
+    });
+    if (!translation)
+      throw new Error(
+        `Перевод ${apk.translation.code} не найден — сначала импортируйте канон.`,
+      );
+
+    let books = 0,
+      verses = 0;
+    for (const ab of apk.apocryphaBooks) {
+      const book = await prisma.apocryphaBook.upsert({
+        where: { code: ab.code },
+        update: {}, // сохраняем rights_status, установленный владельцем
+        create: {
+          code: ab.code,
+          titleText: ab.titleText,
+          chapterCount: ab.chapters.length,
+          sortOrder: 66 + Number(ab.code.replace('APK', '')),
+          rightsStatus: 'pending_review', // ADR-018: не публикуем до проверки прав
+        },
+      });
+      await prisma.apocryphaVerse.deleteMany({ where: { bookId: book.id } });
+      const rows = ab.chapters.flatMap((ch) =>
+        ch.verses.map((cell, i) => ({
+          bookId: book.id,
+          chapterNumber: ch.number,
+          verseNumber:
+            typeof cell === 'string' ? i + 1 : (cell as { n: number }).n,
+          text:
+            typeof cell === 'string' ? cell : (cell as { text: string }).text,
+        })),
+      );
+      if (rows.length > 0)
+        await prisma.apocryphaVerse.createMany({ data: rows });
+      books++;
+      verses += rows.length;
+    }
+    console.log(
+      `✓ Апокрифы: книг ${books}, стихов ${verses} (rights_status=pending_review, ADR-018)`,
+    );
+    return;
+  }
 
   const isPublicDomain = data.translation.licenseType === 'public_domain';
   const translation = await prisma.bibleTranslation.upsert({

@@ -1,0 +1,14 @@
+{
+  "translation": {
+    "code": "WEB",
+    "name": "World English Bible",
+    "abbreviation": "WEB",
+    "languageCode": "en",
+    "publisher": "Public domain edition",
+    "sourceName": "getbible.net v2 (public domain)",
+    "licenseType": "public_domain",
+    "licenseReference": "https://api.getbible.net/v2/",
+    "attributionText": "World English Bible: public domain."
+  },
+  "apocryphaBooks": []
+}

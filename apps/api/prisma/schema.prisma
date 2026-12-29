@@ -439,3 +439,36 @@ enum ImportJobStatus {
   failed
   cancelled
 }
+
+// ==================== АПОКРИФЫ (не канон, ADR-018) ====================
+
+model ApocryphaBook {
+  id          String   @id @default(uuid()) @db.Uuid
+  code        String   @unique @map("code")
+  titleText   String   @map("title_text")
+  chapterCount Int     @map("chapter_count")
+  sortOrder   Int      @map("sort_order")
+  rightsStatus String  @default("pending_review") @map("rights_status")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  verses      ApocryphaVerse[]
+
+  @@index([rightsStatus])
+  @@map("apocrypha_books")
+}
+
+model ApocryphaVerse {
+  id            String   @id @default(uuid()) @db.Uuid
+  bookId        String   @map("book_id") @db.Uuid
+  chapterNumber Int      @map("chapter_number")
+  verseNumber   Int      @map("verse_number")
+  text          String
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  book          ApocryphaBook @relation(fields: [bookId], references: [id], onDelete: Cascade)
+
+  @@unique([bookId, chapterNumber, verseNumber])
+  @@index([bookId])
+  @@map("apocrypha_verses")
+}

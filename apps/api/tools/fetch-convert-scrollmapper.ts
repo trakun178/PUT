@@ -225,35 +225,60 @@ function normalizeChapters(bookVal: unknown): OurChapter[] {
 }
 
 /* ---------- ГЛАВНЫЙ ПУТЬ: getbible v2, массив books с nr ---------- */
-function fromGetBibleBooksArray(parsed: unknown): OurBook[] | null {
+interface ApocryphaBookOut {
+  code: string;
+  titleText: string;
+  chapters: OurChapter[];
+}
+interface CanonResult {
+  canon: OurBook[];
+  apocrypha: ApocryphaBookOut[];
+}
+
+function fromGetBibleBooksArray(parsed: unknown): CanonResult | null {
   const root = parsed as Record<string, unknown> | null;
   if (!root || typeof root !== 'object' || Array.isArray(root)) return null;
   const booksArr = root.books;
   if (!Array.isArray(booksArr)) return null;
-  const seen = new Set<string>();
-  const books: OurBook[] = [];
-  let skippedApocrypha = 0;
+  const seenCanon = new Set<string>();
+  const seenApk = new Set<string>();
+  const canon: OurBook[] = [];
+  const apocrypha: ApocryphaBookOut[] = [];
   for (const item of booksArr as Array<Record<string, unknown>>) {
     const nr = Number(item.nr);
-    if (!Number.isInteger(nr) || nr < 1 || nr > 66) {
-      skippedApocrypha++;
-      continue;
-    }
-    const code = BOOK_CODES[nr - 1];
-    if (seen.has(code)) continue;
-    const chapters = normalizeChapters(item.chapters);
-    if (chapters.length > 0) {
-      books.push({ code, chapters });
-      seen.add(code);
+    if (!Number.isInteger(nr) || nr < 1) continue;
+    if (nr <= 66) {
+      const code = BOOK_CODES[nr - 1];
+      if (seenCanon.has(code)) continue;
+      const chapters = normalizeChapters(item.chapters);
+      if (chapters.length > 0) {
+        canon.push({ code, chapters });
+        seenCanon.add(code);
+      }
+    } else {
+      const code = `APK${nr}`;
+      if (seenApk.has(code)) continue;
+      const chapters = normalizeChapters(item.chapters);
+      if (chapters.length > 0) {
+        apocrypha.push({
+          code,
+          titleText: String(item.name ?? code),
+          chapters,
+        });
+        seenApk.add(code);
+      }
     }
   }
-  if (books.length >= 60) {
+  if (canon.length >= 60) {
     console.log(
-      `  канон ${books.length}/66, апокрифов отброшено ${skippedApocrypha}`,
+      `  канон ${canon.length}/66, апокрифов собрано ${apocrypha.length}`,
     );
-    return books.sort(
-      (a, b) => BOOK_CODES.indexOf(a.code) - BOOK_CODES.indexOf(b.code),
-    );
+    return {
+      canon: canon.sort(
+        (a, b) => BOOK_CODES.indexOf(a.code) - BOOK_CODES.indexOf(b.code),
+      ),
+      apocrypha,
+    };
   }
   return null;
 }
@@ -319,12 +344,14 @@ function fromScrollmapper(parsed: unknown): OurBook[] | null {
   return books.length >= 60 ? books : null;
 }
 
-function parseAny(parsed: unknown): OurBook[] | null {
-  return (
-    fromGetBibleBooksArray(parsed) ??
-    fromGetBibleDict(parsed) ??
-    fromScrollmapper(parsed)
-  );
+function parseAny(parsed: unknown): CanonResult | null {
+  const gb = fromGetBibleBooksArray(parsed);
+  if (gb) return gb;
+  const dict = fromGetBibleDict(parsed);
+  if (dict) return { canon: dict, apocrypha: [] };
+  const sm = fromScrollmapper(parsed);
+  if (sm) return { canon: sm, apocrypha: [] };
+  return null;
 }
 
 /* ---------- снимок структуры (страховка) ---------- */
@@ -370,29 +397,30 @@ function dumpFull(parsed: unknown): void {
   }
 }
 
-async function loadFromCandidates(urls: string[]): Promise<OurBook[] | null> {
+async function loadFromCandidates(urls: string[]): Promise<CanonResult | null> {
   for (const url of urls) {
     const parsed = await loadJson(url);
     if (!parsed) continue;
-    const books = parseAny(parsed);
-    if (books) {
+    const res = parseAny(parsed);
+    if (res) {
       console.log(`  ✓ источник: ${url}`);
-      return books;
+      return res;
     }
     console.log(`  ${url} → формат не подошли, снимок:`);
     dumpFull(parsed);
   }
   return null;
 }
-function readLocalRaw(name: string): OurBook[] | null {
+
+function readLocalRaw(name: string): CanonResult | null {
   const p = join('prisma/import-data/raw', name);
   if (!existsSync(p)) return null;
   try {
     const parsed = JSON.parse(readFileSync(p, 'utf8')) as unknown;
-    const books = parseAny(parsed);
-    if (books) {
+    const res = parseAny(parsed);
+    if (res) {
       console.log(`  ✓ локальный резерв: ${p}`);
-      return books;
+      return res;
     }
     console.log(`  ${p} → снимок:`);
     dumpFull(parsed);
@@ -405,7 +433,7 @@ function readLocalRaw(name: string): OurBook[] | null {
 const RU_CANDIDATES = ['https://api.getbible.net/v2/synodal.json'];
 const EN_CANDIDATES = ['https://api.getbible.net/v2/web.json'];
 
-function writeImportFile(
+function writeCanonFile(
   books: OurBook[],
   meta: TranslationMeta,
   outFile: string,
@@ -422,6 +450,48 @@ function writeImportFile(
   console.log(`✓ ${outFile}: книг ${books.length}, стихов ${verseCount}`);
 }
 
+function writeApocryphaFile(
+  apocrypha: ApocryphaBookOut[],
+  meta: TranslationMeta,
+  outFile: string,
+): void {
+  mkdirSync('prisma/import-data', { recursive: true });
+  const verseCount = apocrypha.reduce(
+    (s, b) => s + b.chapters.reduce((x, c) => x + c.verses.length, 0),
+    0,
+  );
+  writeFileSync(
+    join('prisma/import-data', outFile),
+    JSON.stringify({ translation: meta, apocryphaBooks: apocrypha }, null, 2),
+  );
+  console.log(
+    `✓ ${outFile}: апокрифов ${apocrypha.length}, стихов ${verseCount}`,
+  );
+}
+
+const META_RU: TranslationMeta = {
+  code: 'SYNOD',
+  name: 'Синодальный перевод',
+  abbreviation: 'Синод.',
+  languageCode: 'ru',
+  publisher: 'Историческое издание 1876 года',
+  sourceName: 'getbible.net v2 (public domain)',
+  licenseType: 'public_domain',
+  licenseReference: 'https://api.getbible.net/v2/',
+  attributionText: 'Синодальный перевод Библии (1876): общественное достояние.',
+};
+const META_EN: TranslationMeta = {
+  code: 'WEB',
+  name: 'World English Bible',
+  abbreviation: 'WEB',
+  languageCode: 'en',
+  publisher: 'Public domain edition',
+  sourceName: 'getbible.net v2 (public domain)',
+  licenseType: 'public_domain',
+  licenseReference: 'https://api.getbible.net/v2/',
+  attributionText: 'World English Bible: public domain.',
+};
+
 async function main(): Promise<void> {
   const ru =
     (await loadFromCandidates(RU_CANDIDATES)) ?? readLocalRaw('synodal.json');
@@ -429,22 +499,8 @@ async function main(): Promise<void> {
     throw new Error(
       'Русский перевод не распознан. Снимок структуры — в логе выше.',
     );
-  writeImportFile(
-    ru,
-    {
-      code: 'SYNOD',
-      name: 'Синодальный перевод',
-      abbreviation: 'Синод.',
-      languageCode: 'ru',
-      publisher: 'Историческое издание 1876 года',
-      sourceName: 'getbible.net v2 (public domain)',
-      licenseType: 'public_domain',
-      licenseReference: 'https://api.getbible.net/v2/',
-      attributionText:
-        'Синодальный перевод Библии (1876): общественное достояние.',
-    },
-    'SYNOD.json',
-  );
+  writeCanonFile(ru.canon, META_RU, 'SYNOD.json');
+  writeApocryphaFile(ru.apocrypha, META_RU, 'SYNOD-apocrypha.json');
 
   const en =
     (await loadFromCandidates(EN_CANDIDATES)) ?? readLocalRaw('web.json');
@@ -452,21 +508,8 @@ async function main(): Promise<void> {
     throw new Error(
       'Английский перевод не распознан. Снимок структуры — в логе выше.',
     );
-  writeImportFile(
-    en,
-    {
-      code: 'WEB',
-      name: 'World English Bible',
-      abbreviation: 'WEB',
-      languageCode: 'en',
-      publisher: 'Public domain edition',
-      sourceName: 'getbible.net v2 (public domain)',
-      licenseType: 'public_domain',
-      licenseReference: 'https://api.getbible.net/v2/',
-      attributionText: 'World English Bible: public domain.',
-    },
-    'WEB.json',
-  );
+  writeCanonFile(en.canon, META_EN, 'WEB.json');
+  writeApocryphaFile(en.apocrypha, META_EN, 'WEB-apocrypha.json');
 }
 
 main().catch((e) => {
