@@ -15,5 +15,10 @@
   "guestSavePrompt": "Sign in or register to save bookmarks.",
   "oldTestament": "Old Testament",
   "newTestament": "New Testament",
-  "chapterOf": "Chapter {{current}} of {{total}}"
+  "chapterOf": "Chapter {{current}} of {{total}}",
+  "jesusWords": "Words of Jesus",
+  "listen": "▶ Listen",
+  "stopListen": "⏸ Stop",
+  "highlight": "Highlight verse",
+  "clearHighlight": "Clear highlight"
 }

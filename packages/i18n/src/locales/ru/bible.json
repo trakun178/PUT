@@ -15,5 +15,10 @@
   "guestSavePrompt": "Чтобы сохранить закладку, войдите или зарегистрируйтесь.",
   "oldTestament": "Ветхий Завет",
   "newTestament": "Новый Завет",
-  "chapterOf": "Глава {{current}} из {{total}}"
+  "chapterOf": "Глава {{current}} из {{total}}",
+  "jesusWords": "Слова Иисуса",
+  "listen": "▶ Слушать",
+  "stopListen": "⏸ Остановить",
+  "highlight": "Подсветить стих",
+  "clearHighlight": "Убрать подсветку"
 }

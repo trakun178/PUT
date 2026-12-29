@@ -1,97 +1,84 @@
 'use client';
-
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { LoadingState, EmptyState, ErrorState, Card, Button } from '@put/ui';
-import { useAuth } from '@/lib/auth-context';
-import { useTheme } from '@put/ui';
 import Link from 'next/link';
-
-type State = 'loading' | 'success' | 'empty' | 'error';
+import { Button, Card, useTheme } from '@put/ui';
+import { useAuth } from '@/lib/auth-context';
 
 export default function HomePage() {
-  const { t } = useTranslation('home');
-  const [state, setState] = useState<State>('loading');
-  const [data, setData] = useState<any>(null);
-  const { user, status, signOut } = useAuth();
+  const { t, i18n } = useTranslation(['home', 'auth', 'profile']);
   const { tokens } = useTheme();
+  const { user, status, signOut } = useAuth();
+  const [today, setToday] = useState('');
 
-  // Имитация запроса к API (реальный вызов будет на Этапе 5+)
   useEffect(() => {
-    const timer = setTimeout(() => {
-      // Для демонстрации чередуем состояния
-      const random = Math.random();
-      if (random < 0.33) {
-        setState('success');
-        setData({ verseOfDay: 'Ибо так возлюбил Бог мир...', context: 'John 3:16' });
-      } else if (random < 0.66) {
-        setState('empty');
-      } else {
-        setState('error');
-      }
-    }, 1500);
-    return () => clearTimeout(timer);
-  }, []);
-
-  if (state === 'loading') return <LoadingState message={t('common:states.loading')} />;
-  if (state === 'error')
-    return (
-      <ErrorState message={t('common:states.errorNetwork')} onRetry={() => setState('loading')} />
-    );
-  if (state === 'empty')
-    return (
-      <EmptyState
-        title={t('common:states.empty')}
-        description="Пока нет материалов"
-        action={{ children: 'Обновить', onClick: () => setState('loading') }}
-      />
-    );
+    const loc = i18n.language === 'en' ? 'en-US' : 'ru-RU';
+    setToday(new Date().toLocaleDateString(loc));
+  }, [i18n.language]);
 
   return (
-    <div className="min-h-screen bg-background p-lg">
-      <header className="mb-xl">
-        <h1 className="text-2xl font-bold">{t('greetingMorning')}</h1>
-        <p className="text-sm text-textSecondary">
-          {t('todayDate', { date: new Date().toLocaleDateString('ru-RU') })}
-        </p>
-        <div className="mt-2 flex items-center gap-2 text-sm">
-          {status === 'authed' && user?.email ? (
-            <>
-              <span style={{ color: tokens.textSecondary }}>
-                {t('auth:signedInAs', { email: user.email })}
-              </span>
-              <Link href="/account" style={{ color: tokens.link }}>
-                {t('profile:myAccount')}
-              </Link>
-              <Button variant="ghost" size="sm" onClick={() => void signOut()}>
-                {t('auth:signOut')}
-              </Button>
-            </>
-          ) : (
-            <Link href="/account" style={{ color: tokens.link }}>
-              {t('profile:myAccount')}
+    <main className="min-h-screen p-4 md:p-8" style={{ backgroundColor: tokens.background }}>
+      <div className="mx-auto w-full max-w-[960px]">
+        <header className="mb-6">
+          <h1 className="text-2xl font-bold" style={{ color: tokens.text }}>
+            {t('home:greetingMorning', { defaultValue: 'Доброе утро' })}
+          </h1>
+          <p className="text-sm" style={{ color: tokens.textSecondary }}>
+            {today
+              ? t('home:todayDate', { date: today })
+              : t('home:todayLabel', { defaultValue: 'Сегодня' })}
+          </p>
+          <nav className="mt-3 flex flex-wrap items-center gap-3 text-sm">
+            <Link href="/bible" style={{ color: tokens.link }}>
+              {t('home:bible', { defaultValue: 'Библия' })}
             </Link>
-          )}
-        </div>
-      </header>
+            <Link href="/account" style={{ color: tokens.link }}>
+              {t('profile:myAccount', { defaultValue: 'Мой аккаунт' })}
+            </Link>
+            {status === 'authed' && user?.email ? (
+              <>
+                <span style={{ color: tokens.textSecondary }}>
+                  {t('auth:signedInAs', { email: user.email })}
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => void signOut()}>
+                  {t('auth:signOut', { defaultValue: 'Выйти' })}
+                </Button>
+              </>
+            ) : (
+              <span style={{ color: tokens.textSecondary }}>
+                {t('profile:guestStatus', { defaultValue: 'Гостевой режим' })}
+              </span>
+            )}
+          </nav>
+        </header>
 
-      <section className="grid gap-lg md:grid-cols-2">
-        <Card elevation="outlined" padding="compact">
-          <h2 className="text-lg font-semibold mb-sm">{t('verseOfDay')}</h2>
-          <blockquote className="italic text-textPrimary mb-md">{data.verseOfDay}</blockquote>
-          <cite className="text-xs text-textSecondary">{data.context}</cite>
-        </Card>
-
-        <Card elevation="flat" padding="none">
-          <div className="p-md">
-            <h2 className="text-lg font-semibold mb-sm">{t('devotionalToday')}</h2>
-            <p className="text-sm text-textSecondary mb-md">Размышление дня скоро появится...</p>
-            <Button variant="ghost" size="sm">
-              {t('startPrayer')}
-            </Button>
-          </div>
-        </Card>
-      </section>
-    </div>
+        <section className="grid gap-4 md:grid-cols-2">
+          <Card elevation="outlined" padding="compact">
+            <h2 className="mb-2 text-lg font-semibold" style={{ color: tokens.text }}>
+              {t('home:verseOfDay', { defaultValue: 'Стих дня' })}
+            </h2>
+            <blockquote className="italic" style={{ color: tokens.text }}>
+              {t('home:verseText', { defaultValue: 'Ибо так возлюбил Бог мир…' })}
+            </blockquote>
+            <cite className="mt-1 block text-xs" style={{ color: tokens.textSecondary }}>
+              John 3:16
+            </cite>
+          </Card>
+          <Card elevation="flat" padding="none">
+            <div className="p-4">
+              <h2 className="mb-2 text-lg font-semibold" style={{ color: tokens.text }}>
+                {t('home:devotionalToday', { defaultValue: 'Размышление дня' })}
+              </h2>
+              <p className="mb-3 text-sm" style={{ color: tokens.textSecondary }}>
+                {t('home:devotionalSoon', { defaultValue: 'Размышление дня скоро появится…' })}
+              </p>
+              <Button variant="ghost" size="sm">
+                {t('home:startPrayer', { defaultValue: 'Начать молитву' })}
+              </Button>
+            </div>
+          </Card>
+        </section>
+      </div>
+    </main>
   );
 }
