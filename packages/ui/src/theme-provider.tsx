@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   resolveTheme,
   getSemanticTheme,
@@ -30,11 +30,13 @@ export interface ThemeProviderProps {
 
 export function ThemeProvider({ initialSetting = 'system', children }: ThemeProviderProps) {
   const [setting, setSetting] = useState<ThemeSetting>(initialSetting);
-  const [prefersDark, setPrefersDark] = useState<boolean>(() => detectSystemPrefersDark());
+  // Ключ к отсутствию hydration-ошибки: стартовое значение всегда false,
+  // поэтому SSR и первый клиентский рендер дают идентичную разметку.
+  // Системная тема подхватывается после монтирования (useEffect).
+  const [prefersDark, setPrefersDark] = useState(false);
 
-  // Слушаем системную тему, чтобы режим «system» реагировал мгновенно (TЗ §6).
-  useMemo(() => {
-    if (typeof window === 'undefined') return;
+  useEffect(() => {
+    setPrefersDark(detectSystemPrefersDark());
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const handler = (e: MediaQueryListEvent) => setPrefersDark(e.matches);
     mq.addEventListener('change', handler);
@@ -43,12 +45,7 @@ export function ThemeProvider({ initialSetting = 'system', children }: ThemeProv
 
   const value = useMemo<ThemeContextValue>(() => {
     const resolved = resolveTheme(setting, { prefersDark });
-    return {
-      setting,
-      resolved,
-      tokens: getSemanticTheme(resolved),
-      setSetting,
-    };
+    return { setting, resolved, tokens: getSemanticTheme(resolved), setSetting };
   }, [setting, prefersDark]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

@@ -2,9 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 import { I18nextProvider } from 'react-i18next';
-import { initI18n, getI18n, type SupportedLocale } from '@put/i18n';
+import { createI18nSync, initI18n } from '@put/i18n';
 
-// localStorage-адаптер для сохранения выбора языка между сессиями (TЗ §7)
 const storageAdapter = {
   getItem: (key: string) => (typeof window !== 'undefined' ? localStorage.getItem(key) : null),
   setItem: (key: string, value: string) => {
@@ -16,15 +15,16 @@ const storageAdapter = {
 };
 
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [ready, setReady] = useState(false);
+  // Экземпляр создаётся синхронно: дети рендерятся сразу, в том числе при SSR.
+  const [i18n] = useState(() => createI18nSync());
 
   useEffect(() => {
-    initI18n(storageAdapter).then(() => setReady(true));
+    // После монтирования подтягиваем сохранённый язык пользователя (ТЗ §7).
+    void initI18n(storageAdapter);
   }, []);
 
-  if (!ready) return null; // показываем пустой экран до инициализации (лучше чем мигрирующий текст)
-
-  // Приведение типа необходимо, потому что getI18n() возвращает базовый i18next.Instances,
-  // а react-i18next ожидает расширенный интерфейс с hydrate/once. Runtime-совместимость полная.
-  return <I18nextProvider i18n={getI18n() as any}>{children}</I18nextProvider>;
+  // Приведение типа: react-i18next описывает пропс интерфейсом i18next свежей
+  // мажорной версии (с методами hydrate/once), а наш пакет собран против i18next 25.
+  // Рантайм-совместимость полная: используются только t/changeLanguage/on.
+  return <I18nextProvider i18n={i18n as any}>{children}</I18nextProvider>;
 }

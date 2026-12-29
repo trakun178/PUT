@@ -8,13 +8,15 @@ import enHome from './locales/en/home.json';
 import enBible from './locales/en/bible.json';
 import enPrayer from './locales/en/prayer.json';
 import enProfile from './locales/en/profile.json';
+import ruAuth from './locales/ru/auth.json';
+import enAuth from './locales/en/auth.json';
 
 export const SUPPORTED_LOCALES = ['ru', 'en'] as const;
 export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 export const DEFAULT_LOCALE: SupportedLocale = 'ru';
 export const FALLBACK_LOCALE: SupportedLocale = 'en';
 
-export const NAMESPACES = ['common', 'home', 'bible', 'prayer', 'profile'] as const;
+export const NAMESPACES = ['common', 'home', 'bible', 'prayer', 'profile', 'auth'] as const;
 export type Namespace = (typeof NAMESPACES)[number];
 
 export const resources = {
@@ -24,6 +26,7 @@ export const resources = {
     bible: ruBible,
     prayer: ruPrayer,
     profile: ruProfile,
+    auth: ruAuth,
   },
   en: {
     common: enCommon,
@@ -31,5 +34,6 @@ export const resources = {
     bible: enBible,
     prayer: enPrayer,
     profile: enProfile,
+    auth: enAuth,
   },
 } as const;

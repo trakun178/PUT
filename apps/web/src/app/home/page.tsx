@@ -3,6 +3,8 @@
 import { useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LoadingState, EmptyState, ErrorState, Card, Button } from '@put/ui';
+import { useAuth } from '@/lib/auth-context';
+import { useTheme } from '@put/ui';
 
 type State = 'loading' | 'success' | 'empty' | 'error';
 
@@ -10,6 +12,8 @@ export default function HomePage() {
   const { t } = useTranslation('home');
   const [state, setState] = useState<State>('loading');
   const [data, setData] = useState<any>(null);
+  const { user, status, signOut } = useAuth();
+  const { tokens } = useTheme();
 
   // Имитация запроса к API (реальный вызов будет на Этапе 5+)
   useEffect(() => {
@@ -28,13 +32,15 @@ export default function HomePage() {
     return () => clearTimeout(timer);
   }, []);
 
-  if (state === 'loading') return <LoadingState message={t('states.loading')} />;
+  if (state === 'loading') return <LoadingState message={t('common:states.loading')} />;
   if (state === 'error')
-    return <ErrorState message={t('states.errorNetwork')} onRetry={() => setState('loading')} />;
+    return (
+      <ErrorState message={t('common:states.errorNetwork')} onRetry={() => setState('loading')} />
+    );
   if (state === 'empty')
     return (
       <EmptyState
-        title={t('states.empty')}
+        title={t('common:states.empty')}
         description="Пока нет материалов"
         action={{ children: 'Обновить', onClick: () => setState('loading') }}
       />
@@ -47,6 +53,20 @@ export default function HomePage() {
         <p className="text-sm text-textSecondary">
           {t('todayDate', { date: new Date().toLocaleDateString('ru-RU') })}
         </p>
+        <div className="mt-2 flex items-center gap-2 text-sm">
+          {status === 'authed' && user?.email ? (
+            <>
+              <span style={{ color: tokens.textSecondary }}>
+                {t('auth:signedInAs', { email: user.email })}
+              </span>
+              <Button variant="ghost" size="sm" onClick={() => void signOut()}>
+                {t('auth:signOut')}
+              </Button>
+            </>
+          ) : (
+            <span style={{ color: tokens.textSecondary }}>{t('profile:guestStatus')}</span>
+          )}
+        </div>
       </header>
 
       <section className="grid gap-lg md:grid-cols-2">

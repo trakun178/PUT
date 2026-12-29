@@ -3,8 +3,9 @@ import { Inter } from 'next/font/google';
 import './globals.css';
 import { I18nProvider } from '@/lib/i18n-provider';
 import { ThemeProvider } from '@put/ui';
+import { AuthProvider } from '@/lib/auth-context';
 
-const inter = Inter({ subsets: ['latin'] });
+const inter = Inter({ subsets: ['latin', 'cyrillic'] });
 
 export const metadata: Metadata = {
   title: 'ПУТЬ',
@@ -20,7 +21,9 @@ export default function RootLayout({
     <html lang="ru">
       <body className={inter.className}>
         <ThemeProvider initialSetting="system">
-          <I18nProvider>{children}</I18nProvider>
+          <I18nProvider>
+            <AuthProvider>{children}</AuthProvider>
+          </I18nProvider>
         </ThemeProvider>
       </body>
     </html>

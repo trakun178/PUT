@@ -4,6 +4,7 @@ export interface ApiClientOptions {
   baseUrl: string;
   getAccessToken?: () => string | null;
   locale?: string;
+  credentials?: RequestCredentials;
 }
 
 export class ApiClientError extends Error {
@@ -56,6 +57,7 @@ export class ApiClient {
         ...(this.options.locale ? { 'Accept-Language': this.options.locale } : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      credentials: this.options.credentials ?? 'same-origin',
     });
     const text = await response.text();
     const payload = text ? (JSON.parse(text) as unknown) : null;

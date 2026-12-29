@@ -9,8 +9,10 @@
     "lint": "eslint"
   },
   "dependencies": {
-    "@put/i18n": "workspace:*",
+    "@put/api-client": "workspace:*",
+    "@put/validation": "workspace:*",
     "@put/design-tokens": "workspace:*",
+    "@put/i18n": "workspace:*",
     "@put/ui": "workspace:*",
     "next": "16.5.0",
     "react": "19.3.1",
