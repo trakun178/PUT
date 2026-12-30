@@ -2,7 +2,7 @@
   "title": "Bible",
   "translations": "Translations",
   "books": "Books",
-  "chapters": "Chapters",
+  "chapters": "chapters",
   "searchPlaceholder": "Search scriptures…",
   "searchFilterBook": "Filter by book",
   "attribution": "Source: {{publisher}}, {{translation}}",
@@ -16,9 +16,24 @@
   "oldTestament": "Old Testament",
   "newTestament": "New Testament",
   "chapterOf": "Chapter {{current}} of {{total}}",
+  "backToCatalog": "← All books",
+  "backToChapters": "← Chapters",
+  "backToBook": "To book",
+  "prev": "← Prev",
+  "next": "Next →",
+  "translation": "Translation",
+  "fontSmaller": "Smaller font",
+  "fontBigger": "Larger font",
+  "loading": "Loading…",
+  "emptyTitle": "No verses",
+  "emptyDesc": "This chapter is empty in the selected translation",
+  "highlight": "Highlight verses",
+  "clearHighlight": "Clear highlight",
   "jesusWords": "Words of Jesus",
   "listen": "▶ Listen",
   "stopListen": "⏸ Stop",
-  "highlight": "Highlight verse",
-  "clearHighlight": "Clear highlight"
+  "errors": {
+    "load": "Failed to load books",
+    "chapter": "Failed to load chapter"
+  }
 }

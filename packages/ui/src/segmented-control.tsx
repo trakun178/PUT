@@ -1,7 +1,6 @@
 'use client';
 
 import { type ReactNode } from 'react';
-import { cn } from './lib/cn.js';
 import { useTheme } from './theme-provider.js';
 
 export interface SegmentOption<T extends string> {
@@ -17,6 +16,10 @@ export interface SegmentedControlProps<T extends string> {
   className?: string;
 }
 
+/**
+ * Переключатель сегментов на inline-стилях: не зависит от генерации
+ * Tailwind-токенов в потребляющем приложении (дефект «слипшихся» label).
+ */
 export function SegmentedControl<T extends string>({
   options,
   value,
@@ -30,8 +33,15 @@ export function SegmentedControl<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className={cn('inline-flex p-xs rounded-pill gap-xs', className)}
-      style={{ backgroundColor: tokens.background, border: `1px solid ${tokens.border}` }}
+      className={className}
+      style={{
+        display: 'inline-flex',
+        padding: 4,
+        gap: 4,
+        borderRadius: 999,
+        backgroundColor: tokens.background,
+        border: `1px solid ${tokens.border}`,
+      }}
     >
       {options.map((opt) => {
         const isActive = opt.value === value;
@@ -42,14 +52,18 @@ export function SegmentedControl<T extends string>({
             role="tab"
             aria-selected={isActive}
             onClick={() => onChange(opt.value)}
-            className={cn(
-              'flex-1 min-w-[80px] h-[36px] px-md rounded-pill text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1',
-            )}
             style={{
+              minWidth: 80,
+              height: 36,
+              padding: '0 16px',
+              borderRadius: 999,
+              fontSize: 14,
+              fontWeight: 500,
+              border: 'none',
+              cursor: 'pointer',
               backgroundColor: isActive ? tokens.surface : 'transparent',
               color: isActive ? tokens.text : tokens.textSecondary,
               boxShadow: isActive ? tokens.shadowSm : 'none',
-              outlineColor: tokens.accent,
             }}
           >
             {opt.label}

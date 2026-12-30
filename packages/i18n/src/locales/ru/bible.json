@@ -2,7 +2,7 @@
   "title": "Библия",
   "translations": "Переводы",
   "books": "Книги",
-  "chapters": "Главы",
+  "chapters": "глав",
   "searchPlaceholder": "Поиск по стихам…",
   "searchFilterBook": "Фильтр по книге",
   "attribution": "Источник: {{publisher}}, {{translation}}",
@@ -16,9 +16,24 @@
   "oldTestament": "Ветхий Завет",
   "newTestament": "Новый Завет",
   "chapterOf": "Глава {{current}} из {{total}}",
+  "backToCatalog": "← Все книги",
+  "backToChapters": "← Главы",
+  "backToBook": "К книге",
+  "prev": "← Пред.",
+  "next": "След. →",
+  "translation": "Перевод",
+  "fontSmaller": "Меньше шрифт",
+  "fontBigger": "Больше шрифт",
+  "loading": "Загрузка…",
+  "emptyTitle": "Нет стихов",
+  "emptyDesc": "В этом переводе глава пуста",
+  "highlight": "Подсветить стихи",
+  "clearHighlight": "Убрать подсветку",
   "jesusWords": "Слова Иисуса",
   "listen": "▶ Слушать",
   "stopListen": "⏸ Остановить",
-  "highlight": "Подсветить стих",
-  "clearHighlight": "Убрать подсветку"
+  "errors": {
+    "load": "Не удалось загрузить книги",
+    "chapter": "Не удалось загрузить главу"
+  }
 }

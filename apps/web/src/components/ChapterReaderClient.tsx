@@ -27,16 +27,18 @@ import {
   type HighlightMap,
 } from '@/lib/highlights';
 import { isJesusWords } from '@/lib/jesus-words';
+import { ordinalRu, ordinalEn } from '@/lib/ordinals';
 
 const LINE_HEIGHT = 1.7; // ТЗ §6
 const FONT_KEY = 'put.bibleFontSize';
+const TR_KEY = 'put.bibleTranslation'; // пункт 1: перевод запоминается
 const clampSize = (n: number) => Math.min(28, Math.max(14, Math.round(n)));
 
 interface PaletteState {
-  verse: number;
+  verses: number[];
   x: number;
   y: number;
-}
+} // пункт 3: несколько стихов
 
 export function ChapterReaderClient() {
   const params = useParams<{ book: string; chapter: string }>();
@@ -50,7 +52,10 @@ export function ChapterReaderClient() {
   const [data, setData] = useState<ChapterData | null>(null);
   const [err, setErr] = useState(false);
   const [translations, setTranslations] = useState<TranslationInfo[]>([]);
-  const [translation, setTranslation] = useState<string | undefined>(undefined);
+  const [translation, setTranslation] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    return window.localStorage.getItem(TR_KEY);
+  });
   const [fontSize, setFontSize] = useState(16);
   const [highlights, setHighlights] = useState<HighlightMap>({});
   const [palette, setPalette] = useState<PaletteState | null>(null);
@@ -58,20 +63,32 @@ export function ChapterReaderClient() {
   const [speaking, setSpeaking] = useState(false);
   const articleRef = useRef<HTMLElement | null>(null);
 
-  const activeTranslation = translation ?? translations[0]?.code ?? '';
-  const ttsLang = activeTranslation === 'WEB' ? 'en-US' : 'ru-RU';
+  const ttsLang = translation === 'WEB' ? 'en-US' : 'ru-RU';
 
   useEffect(() => {
     const saved = Number(localStorage.getItem(FONT_KEY));
     if (Number.isFinite(saved) && saved > 0) setFontSize(clampSize(saved));
   }, []);
+
   useEffect(() => {
     void fetchTranslations()
-      .then(setTranslations)
+      .then((list) => {
+        setTranslations(list);
+        // Пункт 1: перевод по умолчанию = язык интерфейса, если выбора не было.
+        setTranslation((cur) => {
+          if (cur && list.some((x) => x.code === cur)) return cur;
+          const preferred = lang === 'en' ? 'WEB' : 'SYNOD';
+          const next = list.some((x) => x.code === preferred) ? preferred : (list[0]?.code ?? null);
+          if (next) localStorage.setItem(TR_KEY, next);
+          return next;
+        });
+      })
       .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const load = useCallback(async () => {
+    if (!translation) return; // ждём разрешения перевода, чтобы не мигать WEB→SYNOD
     setErr(false);
     try {
       setData(await fetchChapter(code, chapter, translation));
@@ -84,16 +101,15 @@ export function ChapterReaderClient() {
   }, [load]);
 
   useEffect(() => {
-    if (activeTranslation) setHighlights(loadHighlights(activeTranslation, code, chapter));
-  }, [activeTranslation, code, chapter]);
+    if (translation) setHighlights(loadHighlights(translation, code, chapter));
+  }, [translation, code, chapter]);
 
-  // Озвучка обрывается при смене главы/перевода и при уходе со страницы.
   useEffect(() => {
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       setSpeaking(false);
     }
-  }, [code, chapter, activeTranslation]);
+  }, [code, chapter, translation]);
   useEffect(
     () => () => {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window)
@@ -102,26 +118,35 @@ export function ChapterReaderClient() {
     [],
   );
 
+  function chooseTranslation(next: string) {
+    setTranslation(next);
+    try {
+      localStorage.setItem(TR_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  }
+
   function commitHighlights(next: HighlightMap) {
     setHighlights(next);
-    if (activeTranslation) saveHighlights(activeTranslation, code, chapter, next);
+    if (translation) saveHighlights(translation, code, chapter, next);
   }
-  function paintVerse(verse: number, hex: string | null) {
+  function paintVerses(verses: number[], hex: string | null) {
     const next = { ...highlights };
-    if (hex === null) delete next[verse];
-    else next[verse] = hex;
+    for (const v of verses) {
+      if (hex === null) delete next[v];
+      else next[v] = hex;
+    }
     commitHighlights(next);
     setPalette(null);
     window.getSelection()?.removeAllRanges();
   }
-  function openPaletteAt(verse: number, x: number, y: number) {
-    setPalette({ verse, x, y });
-  }
   function onVerseClick(e: React.MouseEvent<HTMLParagraphElement>, verse: number) {
     e.stopPropagation();
     const rect = e.currentTarget.getBoundingClientRect();
-    openPaletteAt(verse, rect.left + rect.width / 2, rect.bottom + 6);
+    setPalette({ verses: [verse], x: rect.left + rect.width / 2, y: rect.bottom + 6 });
   }
+  // Пункт 3: выделение может охватывать несколько стихов — красим весь диапазон.
   function onArticleMouseUp() {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
@@ -130,11 +155,15 @@ export function ChapterReaderClient() {
       '[data-verse]',
     );
     const endEl = (range.endContainer.parentElement as HTMLElement | null)?.closest('[data-verse]');
-    if (!startEl || startEl !== endEl) return;
-    const verse = Number((startEl as HTMLElement).dataset.verse);
-    if (!Number.isFinite(verse)) return;
+    if (!startEl || !endEl) return;
+    const from = Number((startEl as HTMLElement).dataset.verse);
+    const to = Number((endEl as HTMLElement).dataset.verse);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return;
+    const lo = Math.min(from, to);
+    const hi = Math.min(Math.max(from, to), lo + 149); // защита от случайного выделения всей главы
+    const verses = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
     const rect = range.getBoundingClientRect();
-    openPaletteAt(verse, rect.left + rect.width / 2, rect.bottom + 6);
+    setPalette({ verses, x: rect.left + rect.width / 2, y: rect.bottom + 6 });
   }
   useEffect(() => {
     if (!palette) return;
@@ -153,50 +182,47 @@ export function ChapterReaderClient() {
     }
   }
 
-  // Прослушивание главы: Web Speech API, локально и бесплатно (ADR-024).
+  // Пункт 4: озвучка по стихам со словами «Стих первый…», а не цифрами.
   function toggleSpeak() {
     if (typeof window === 'undefined' || !('speechSynthesis' in window) || !data) return;
+    const synth = window.speechSynthesis;
     if (speaking) {
-      window.speechSynthesis.cancel();
+      synth.cancel();
       setSpeaking(false);
       return;
     }
-    const text = data.verses.map((v) => `${v.verseNumber}. ${v.text}`).join(' ');
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = ttsLang;
-    u.rate = 0.95;
-    u.onend = () => setSpeaking(false);
-    u.onerror = () => setSpeaking(false);
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(u);
+    const word = (n: number) => (ttsLang === 'ru-RU' ? ordinalRu(n) : ordinalEn(n));
+    const prefix = ttsLang === 'ru-RU' ? 'Стих' : 'Verse';
+    data.verses.forEach((v, idx) => {
+      const u = new SpeechSynthesisUtterance(`${prefix} ${word(v.verseNumber)}. ${v.text}`);
+      u.lang = ttsLang;
+      u.rate = 0.95;
+      if (idx === data.verses.length - 1) u.onend = () => setSpeaking(false);
+      u.onerror = () => setSpeaking(false);
+      synth.speak(u);
+    });
     setSpeaking(true);
   }
 
   if (err)
     return (
       <main className="min-h-screen p-4" style={{ backgroundColor: tokens.background }}>
-        <ErrorState
-          message={t('errors.chapter', { defaultValue: 'Не удалось загрузить главу' })}
-          onRetry={() => void load()}
-        />
+        <ErrorState message={t('errors.chapter')} onRetry={() => void load()} />
       </main>
     );
   if (!data)
     return (
       <main className="min-h-screen" style={{ backgroundColor: tokens.background }}>
-        <LoadingState message={t('loading', { defaultValue: 'Загрузка…' })} />
+        <LoadingState message={t('loading')} />
       </main>
     );
   if (data.verses.length === 0)
     return (
       <main className="min-h-screen p-4" style={{ backgroundColor: tokens.background }}>
         <EmptyState
-          title={t('emptyTitle', { defaultValue: 'Нет стихов' })}
-          description={t('emptyDesc', { defaultValue: 'В этом переводе глава пуста' })}
-          action={{
-            children: t('backToBook', { defaultValue: 'К книге' }),
-            onClick: () => router.push(`/bible/${code}`),
-          }}
+          title={t('emptyTitle')}
+          description={t('emptyDesc')}
+          action={{ children: t('backToBook'), onClick: () => router.push(`/bible/${code}`) }}
         />
       </main>
     );
@@ -206,12 +232,13 @@ export function ChapterReaderClient() {
     value: tr.code,
     label: tr.abbreviation || tr.name,
   }));
+  const activeTranslation = translation ?? '';
 
   return (
     <main className="min-h-screen p-4 md:p-8" style={{ backgroundColor: tokens.background }}>
       <div className="mx-auto w-full max-w-[720px]">
         <Link href={`/bible/${code}`} className="text-sm" style={{ color: tokens.link }}>
-          {t('backToChapters', { defaultValue: '← Главы' })}
+          {t('backToChapters')}
         </Link>
         <h1 className="mb-1 mt-2 text-2xl font-bold" style={{ color: tokens.text }}>
           {bookName(code, lang)} {chapter}
@@ -225,8 +252,8 @@ export function ChapterReaderClient() {
             <SegmentedControl
               options={opts}
               value={activeTranslation}
-              onChange={(v) => setTranslation(v)}
-              ariaLabel={t('translation', { defaultValue: 'Перевод' })}
+              onChange={chooseTranslation}
+              ariaLabel={t('translation')}
             />
           </div>
         )}
@@ -236,7 +263,7 @@ export function ChapterReaderClient() {
             variant="ghost"
             size="sm"
             onClick={() => changeSize(-2)}
-            aria-label={t('fontSmaller', { defaultValue: 'Меньше шрифт' })}
+            aria-label={t('fontSmaller')}
           >
             A−
           </Button>
@@ -247,7 +274,7 @@ export function ChapterReaderClient() {
                 className="text-sm"
                 style={{ color: tokens.link }}
               >
-                {t('prev', { defaultValue: '← Пред.' })}
+                {t('prev')}
               </Link>
             )}
             {chapter < total && (
@@ -256,7 +283,7 @@ export function ChapterReaderClient() {
                 className="text-sm"
                 style={{ color: tokens.link }}
               >
-                {t('next', { defaultValue: 'След. →' })}
+                {t('next')}
               </Link>
             )}
           </div>
@@ -264,7 +291,7 @@ export function ChapterReaderClient() {
             variant="ghost"
             size="sm"
             onClick={() => changeSize(2)}
-            aria-label={t('fontBigger', { defaultValue: 'Больше шрифт' })}
+            aria-label={t('fontBigger')}
           >
             A+
           </Button>
@@ -277,7 +304,7 @@ export function ChapterReaderClient() {
             aria-pressed={jwOn}
             onClick={() => setJwOn((v) => !v)}
           >
-            {t('jesusWords', { defaultValue: 'Слова Иисуса' })}
+            {t('jesusWords')}
           </Button>
           <Button
             variant="secondary"
@@ -285,9 +312,7 @@ export function ChapterReaderClient() {
             onClick={toggleSpeak}
             disabled={typeof window === 'undefined' || !('speechSynthesis' in window)}
           >
-            {speaking
-              ? t('stopListen', { defaultValue: '⏸ Остановить' })
-              : t('listen', { defaultValue: '▶ Слушать' })}
+            {speaking ? t('stopListen') : t('listen')}
           </Button>
         </div>
 
@@ -341,7 +366,7 @@ export function ChapterReaderClient() {
             border: `1px solid ${tokens.border}`,
           }}
           role="menu"
-          aria-label={t('highlight', { defaultValue: 'Подсветить стих' })}
+          aria-label={t('highlight')}
         >
           {HIGHLIGHT_PALETTE.map((c) => (
             <button
@@ -349,16 +374,16 @@ export function ChapterReaderClient() {
               type="button"
               title={c.name}
               aria-label={c.name}
-              onClick={() => paintVerse(palette.verse, c.hex)}
+              onClick={() => paintVerses(palette.verses, c.hex)}
               className="h-7 w-7 rounded-full border"
               style={{ backgroundColor: c.hex, borderColor: tokens.border }}
             />
           ))}
           <button
             type="button"
-            title={t('clearHighlight', { defaultValue: 'Убрать подсветку' })}
-            aria-label={t('clearHighlight', { defaultValue: 'Убрать подсветку' })}
-            onClick={() => paintVerse(palette.verse, null)}
+            title={t('clearHighlight')}
+            aria-label={t('clearHighlight')}
+            onClick={() => paintVerses(palette.verses, null)}
             className="ml-1 h-7 rounded-button px-2 text-xs"
             style={{ color: tokens.textSecondary, border: `1px solid ${tokens.border}` }}
           >

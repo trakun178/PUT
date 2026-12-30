@@ -4,6 +4,7 @@ import './globals.css';
 import { I18nProvider } from '@/lib/i18n-provider';
 import { ThemeProvider } from '@put/ui';
 import { AuthProvider } from '@/lib/auth-context';
+import { AppHeader } from '@/components/AppHeader';
 
 const inter = Inter({ subsets: ['latin', 'cyrillic'] });
 
@@ -22,7 +23,10 @@ export default function RootLayout({
       <body className={inter.className}>
         <ThemeProvider initialSetting="system">
           <I18nProvider>
-            <AuthProvider>{children}</AuthProvider>
+            <AuthProvider>
+              <AppHeader />
+              {children}
+            </AuthProvider>
           </I18nProvider>
         </ThemeProvider>
       </body>
