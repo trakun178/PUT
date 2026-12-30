@@ -28,22 +28,22 @@ export interface SemanticTheme {
 }
 
 export const lightTheme: SemanticTheme = {
-  background: palette.bgLight,
-  surface: palette.white,
-  surfaceRaised: palette.white,
-  border: '#E2E6EA',
-  text: palette.textPrimary,
-  textSecondary: palette.textSecondary,
-  textInverse: palette.white,
+  background: '#EDF0F3', // фон темнее карточек — карточки читаются как отдельные поверхности
+  surface: '#FFFFFF',
+  surfaceRaised: '#FFFFFF',
+  border: '#D3DAE0', // граница заметна, но не кричит
+  text: '#16202B', // текст чётче (контраст > 12:1)
+  textSecondary: '#55616E', // вторичный текст темнее прежнего (AA на белом)
+  textInverse: '#FFFFFF',
   primary: palette.bluePrimary,
-  primaryText: palette.white,
+  primaryText: '#FFFFFF',
   accent: palette.goldAccent,
   accentText: palette.blueDeep,
   success: palette.success,
   danger: palette.danger,
   link: palette.bluePrimary,
-  shadowSm: shadows.sm,
-  shadowMd: shadows.md,
+  shadowSm: '0 1px 3px rgba(16, 42, 67, 0.10)',
+  shadowMd: '0 6px 18px rgba(16, 42, 67, 0.14)',
   radiusCard: radii.card,
   radiusButton: radii.button,
   spaceMd: spacing.md,

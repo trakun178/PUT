@@ -1,62 +1,48 @@
 'use client';
-
-import { type HTMLAttributes, type ReactNode } from 'react';
-import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from './lib/cn.js';
+import { type HTMLAttributes, type ReactNode, type CSSProperties } from 'react';
 import { useTheme } from './theme-provider.js';
 
-const cardVariants = cva('flex flex-col overflow-hidden rounded-card', {
-  variants: {
-    elevation: {
-      flat: '',
-      outlined: '',
-      elevated: '',
-    },
-    padding: {
-      none: '',
-      compact: '',
-      normal: '',
-    },
-  },
-  defaultVariants: {
-    elevation: 'elevated',
-    padding: 'normal',
-  },
-});
+export type CardElevation = 'flat' | 'outlined' | 'elevated';
+export type CardPadding = 'none' | 'compact' | 'normal';
 
-export interface CardProps
-  extends HTMLAttributes<HTMLDivElement>, VariantProps<typeof cardVariants> {
+export interface CardProps extends HTMLAttributes<HTMLDivElement> {
+  elevation?: CardElevation;
+  padding?: CardPadding;
   children?: ReactNode;
 }
 
-export function Card({ className, elevation, padding, children, ...props }: CardProps) {
+export function Card({
+  elevation = 'elevated',
+  padding = 'normal',
+  style,
+  children,
+  ...props
+}: CardProps) {
   const { tokens } = useTheme();
-
-  const elevationStyles: Record<string, React.CSSProperties> = {
+  const elev: Record<CardElevation, CSSProperties> = {
     flat: { backgroundColor: 'transparent' },
     outlined: {
       backgroundColor: tokens.surface,
       border: `1px solid ${tokens.border}`,
+      boxShadow: tokens.shadowSm,
     },
     elevated: {
       backgroundColor: tokens.surfaceRaised,
+      border: `1px solid ${tokens.border}`,
       boxShadow: tokens.shadowMd,
     },
   };
-
-  const paddingPx: Record<string, number> = {
-    none: 0,
-    compact: 12,
-    normal: tokens.spaceMd,
-  };
-
+  const pad: Record<CardPadding, number> = { none: 0, compact: 12, normal: tokens.spaceMd };
   return (
     <div
-      className={cn(cardVariants({ elevation, padding }), className)}
       style={{
-        ...elevationStyles[elevation ?? 'elevated'],
-        padding: `${paddingPx[padding ?? 'normal']}px`,
-        borderRadius: `${tokens.radiusCard}px`,
+        display: 'flex',
+        flexDirection: 'column',
+        borderRadius: tokens.radiusCard,
+        overflow: 'hidden',
+        padding: pad[padding],
+        ...elev[elevation],
+        ...style,
       }}
       {...props}
     >

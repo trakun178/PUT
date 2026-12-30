@@ -1,3 +1,4 @@
 {
-  "liveServer.settings.multiRootWorkspaceName": "PUT"
+  "liveServer.settings.multiRootWorkspaceName": "PUT",
+  "css.lint.unknownAtRules": "ignore"
 }

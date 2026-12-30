@@ -18,6 +18,10 @@
   "donatePledgeSaved": "Pledge saved",
   "donateThirdParty": "Third-party fundraising and the platform's 10% commission are planned in Roadmap Stage 10, after legal setup and charity-law review.",
   "donateSummary": "Your choice: {{amount}} {{currency}}, {{period}}",
+  "footerDonate": "Support the project",
+  "footerBible": "Read the Bible",
+  "footerNote": "Free, with no intrusive ads",
+  "translationsLabel": "Translation",
   "actions": {
     "continue": "Continue",
     "cancel": "Cancel",

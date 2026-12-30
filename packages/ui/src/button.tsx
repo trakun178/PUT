@@ -1,74 +1,59 @@
 'use client';
-
-import { forwardRef, type ButtonHTMLAttributes } from 'react';
-import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from './lib/cn.js';
+import { forwardRef, type ButtonHTMLAttributes, type CSSProperties } from 'react';
 import { useTheme } from './theme-provider.js';
 
-const buttonVariants = cva(
-  // Базовые классы: inline-flex, выравнивание, transition, cursor, disabled-state
-  'inline-flex items-center justify-center gap-sm font-medium rounded-button select-none transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50',
-  {
-    variants: {
-      variant: {
-        primary: '', // цвета подставляются динамически через tokens
-        secondary: '',
-        ghost: '',
-        destructive: '',
-      },
-      size: {
-        sm: 'h-[36px] px-md text-sm',
-        md: 'h-[44px] px-lg text-base', // минимум 44 px по TЗ §6
-        lg: 'h-[48px] px-xl text-lg', // комфортный размер по TЗ §6
-        icon: 'h-[44px] w-[44px]',
-      },
-    },
-    defaultVariants: {
-      variant: 'primary',
-      size: 'md',
-    },
-  },
-);
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'destructive';
+export type ButtonSize = 'sm' | 'md' | 'lg' | 'icon';
 
-export interface ButtonProps
-  extends ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   fullWidth?: boolean;
 }
 
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, fullWidth, children, ...props }, ref) => {
-    const { tokens } = useTheme();
+const SIZE: Record<ButtonSize, CSSProperties> = {
+  sm: { height: 36, padding: '0 14px', fontSize: 14 },
+  md: { height: 44, padding: '0 20px', fontSize: 16 }, // ≥44 px по ТЗ §6
+  lg: { height: 48, padding: '0 24px', fontSize: 17 },
+  icon: { height: 44, width: 44, padding: 0, fontSize: 16 },
+};
 
-    // Семантические цвета из токенов темы — никаких hex в компоненте (TЗ §6).
-    const variantStyles: Record<string, React.CSSProperties> = {
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
+  ({ variant = 'primary', size = 'md', fullWidth, style, children, ...props }, ref) => {
+    const { tokens } = useTheme();
+    const palette: Record<ButtonVariant, CSSProperties> = {
       primary: {
         backgroundColor: tokens.primary,
         color: tokens.primaryText,
+        border: 'none',
         boxShadow: tokens.shadowSm,
       },
       secondary: {
         backgroundColor: tokens.surface,
         color: tokens.text,
         border: `1px solid ${tokens.border}`,
+        boxShadow: tokens.shadowSm,
       },
-      ghost: {
-        backgroundColor: 'transparent',
-        color: tokens.primary,
-      },
-      destructive: {
-        backgroundColor: tokens.danger,
-        color: '#FFFFFF',
-      },
+      ghost: { backgroundColor: 'transparent', color: tokens.link, border: 'none' },
+      destructive: { backgroundColor: tokens.danger, color: '#FFFFFF', border: 'none' },
     };
-
     return (
       <button
         ref={ref}
-        className={cn(buttonVariants({ variant, size }), fullWidth && 'w-full', className)}
         style={{
-          ...variantStyles[variant ?? 'primary'],
-          // Focus ring использует accent с достаточным контрастом (TЗ §14 доступность)
-          outlineColor: tokens.accent,
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 8,
+          borderRadius: tokens.radiusButton,
+          fontWeight: 600,
+          cursor: 'pointer',
+          transition: 'opacity .15s ease, box-shadow .15s ease',
+          width: fullWidth ? '100%' : undefined,
+          ...(props.disabled ? { opacity: 0.5, cursor: 'not-allowed' } : {}),
+          ...SIZE[size],
+          ...palette[variant],
+          ...style,
         }}
         {...props}
       >
