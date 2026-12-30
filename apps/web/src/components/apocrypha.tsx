@@ -9,6 +9,17 @@ import {
   fetchApocryphaChapter,
   type ApocryphaChapterData,
 } from '@/lib/apocrypha-api';
+import {
+  loadHighlights,
+  saveHighlights,
+  type HighlightMap,
+  highlightBackground,
+} from '@/lib/highlights';
+import { addPrayer } from '@/lib/prayers';
+import { VerseActionMenu, type VerseMenuState } from '@/components/verse-action-menu';
+import { PhotoVerseModal, type PhotoVersePayload } from '@/components/photo-verse';
+
+const APOC = 'APOC'; // ключ подсветок апокрифов, отдельно от канона
 
 export function ApocryphaChaptersClient() {
   const params = useParams<{ code: string }>();
@@ -99,6 +110,10 @@ export function ApocryphaReaderClient() {
   const { tokens } = useTheme();
   const [data, setData] = useState<ApocryphaChapterData | null>(null);
   const [err, setErr] = useState(false);
+  const [highlights, setHighlights] = useState<HighlightMap>({});
+  const [menu, setMenu] = useState<VerseMenuState | null>(null);
+  const [photo, setPhoto] = useState<PhotoVersePayload | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setErr(false);
@@ -111,6 +126,98 @@ export function ApocryphaReaderClient() {
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    setHighlights(loadHighlights(APOC, code, chapter));
+  }, [code, chapter]);
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 2200);
+    return () => clearTimeout(id);
+  }, [toast]);
+  useEffect(() => {
+    if (!menu) return;
+    const close = () => setMenu(null);
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [menu]);
+
+  function verseText(v: number): string {
+    return data?.verses.find((x) => x.verseNumber === v)?.text ?? '';
+  }
+  function paintVerses(verses: number[], hex: string | null) {
+    const next = { ...highlights };
+    for (const v of verses) {
+      if (hex === null) delete next[v];
+      else next[v] = hex;
+    }
+    setHighlights(next);
+    saveHighlights(APOC, code, chapter, next);
+    setMenu(null);
+    window.getSelection()?.removeAllRanges();
+  }
+  function openMenu(verses: number[], x: number, y: number) {
+    setMenu({ verses, x, y, stage: 'actions' });
+  }
+  function onVerseClick(e: React.MouseEvent<HTMLParagraphElement>, verse: number) {
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    openMenu([verse], rect.left + rect.width / 2, rect.bottom + 6);
+  }
+  function onArticleMouseUp() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    const startEl = (range.startContainer.parentElement as HTMLElement | null)?.closest(
+      '[data-verse]',
+    );
+    const endEl = (range.endContainer.parentElement as HTMLElement | null)?.closest('[data-verse]');
+    if (!startEl || !endEl) return;
+    const from = Number((startEl as HTMLElement).dataset.verse);
+    const to = Number((endEl as HTMLElement).dataset.verse);
+    if (!Number.isFinite(from) || !Number.isFinite(to)) return;
+    const lo = Math.min(from, to);
+    const hi = Math.min(Math.max(from, to), lo + 149);
+    const rect = range.getBoundingClientRect();
+    openMenu(
+      Array.from({ length: hi - lo + 1 }, (_, i) => lo + i),
+      rect.left + rect.width / 2,
+      rect.bottom + 6,
+    );
+  }
+  function addToPrayer(verses: number[]) {
+    if (!data) return;
+    const from = Math.min(...verses);
+    const to = Math.max(...verses);
+    const text = verses
+      .map((v) => verseText(v))
+      .filter(Boolean)
+      .join(' ');
+    if (!text) return;
+    addPrayer({
+      bookCode: `APOC:${code}`,
+      chapter,
+      verseFrom: from,
+      verseTo: to,
+      reference: `${data.book.titleText} ${chapter}:${from === to ? String(from) : `${from}-${to}`}`,
+      text,
+    });
+    setMenu(null);
+    setToast(t('common:menuAdded'));
+  }
+  function openPhoto(verses: number[]) {
+    if (!data) return;
+    const from = Math.min(...verses);
+    const to = Math.max(...verses);
+    setPhoto({
+      text: verses
+        .slice(0, 4)
+        .map((v) => verseText(v))
+        .filter(Boolean)
+        .join(' '),
+      reference: `${data.book.titleText} ${chapter}:${from === to ? String(from) : `${from}-${to}`}`,
+    });
+    setMenu(null);
+  }
 
   if (err)
     return (
@@ -158,9 +265,29 @@ export function ApocryphaReaderClient() {
           </p>
         </Card>
 
-        <article style={{ fontSize: 18, lineHeight: 1.7, color: tokens.text }}>
+        {toast && (
+          <p role="status" className="mb-3 text-sm" style={{ color: tokens.success }}>
+            {toast}
+          </p>
+        )}
+
+        <article
+          onMouseUp={onArticleMouseUp}
+          style={{ fontSize: 18, lineHeight: 1.7, color: tokens.text }}
+        >
           {data.verses.map((v) => (
-            <p key={v.verseNumber} className="mb-3">
+            <p
+              key={v.verseNumber}
+              data-verse={v.verseNumber}
+              onClick={(e) => onVerseClick(e, v.verseNumber)}
+              className="mb-3 cursor-pointer px-2 py-1 transition-colors"
+              style={{
+                borderRadius: tokens.radiusButton,
+                backgroundColor: highlights[v.verseNumber]
+                  ? highlightBackground(highlights[v.verseNumber])
+                  : 'transparent',
+              }}
+            >
               <sup className="mr-1 text-xs" style={{ color: tokens.textSecondary }}>
                 {v.verseNumber}
               </sup>
@@ -176,6 +303,18 @@ export function ApocryphaReaderClient() {
           {t('apocryphaSource')}
         </footer>
       </div>
+
+      {menu && (
+        <VerseActionMenu
+          state={menu}
+          onColors={() => setMenu({ ...menu, stage: 'colors' })}
+          onPaint={(hex) => paintVerses(menu.verses, hex)}
+          onClear={() => paintVerses(menu.verses, null)}
+          onPrayer={() => addToPrayer(menu.verses)}
+          onPhoto={() => openPhoto(menu.verses)}
+        />
+      )}
+      <PhotoVerseModal payload={photo} onClose={() => setPhoto(null)} />
     </main>
   );
 }

@@ -6,30 +6,27 @@ import { Button, LoadingState, ErrorState, EmptyState, useTheme } from '@put/ui'
 import { fetchChapter, type ChapterData } from '@/lib/bible-api';
 import { bookName } from '@/lib/book-names';
 import {
-  HIGHLIGHT_PALETTE,
-  highlightBackground,
   loadHighlights,
   saveHighlights,
   type HighlightMap,
+  highlightBackground,
 } from '@/lib/highlights';
 import { isJesusWords } from '@/lib/jesus-words';
 import { ordinalRu, ordinalEn } from '@/lib/ordinals';
+import { addPrayer } from '@/lib/prayers';
 import {
   initTranslationFromStorage,
   subscribeTranslation,
   initJwFromStorage,
   subscribeJw,
 } from '@/lib/translation-store';
+import { VerseActionMenu, type VerseMenuState } from '@/components/verse-action-menu';
+import { PhotoVerseModal, type PhotoVersePayload } from '@/components/photo-verse';
+import { ChapterOrnament } from '@/components/ornaments';
 
 const LINE_HEIGHT = 1.7; // ТЗ §6
 const FONT_KEY = 'put.bibleFontSize';
 const clampSize = (n: number) => Math.min(28, Math.max(14, Math.round(n)));
-
-interface PaletteState {
-  verses: number[];
-  x: number;
-  y: number;
-}
 
 export function ChapterReaderClient() {
   const params = useParams<{ book: string; chapter: string }>();
@@ -48,7 +45,9 @@ export function ChapterReaderClient() {
   const [jwOn, setJwOn] = useState<boolean>(() => initJwFromStorage());
   const [fontSize, setFontSize] = useState(16);
   const [highlights, setHighlights] = useState<HighlightMap>({});
-  const [palette, setPalette] = useState<PaletteState | null>(null);
+  const [menu, setMenu] = useState<VerseMenuState | null>(null);
+  const [photo, setPhoto] = useState<PhotoVersePayload | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [speaking, setSpeaking] = useState(false);
   const articleRef = useRef<HTMLElement | null>(null);
 
@@ -92,6 +91,15 @@ export function ChapterReaderClient() {
     [],
   );
 
+  useEffect(() => {
+    if (!toast) return;
+    const id = setTimeout(() => setToast(null), 2200);
+    return () => clearTimeout(id);
+  }, [toast]);
+
+  function verseText(v: number): string {
+    return data?.verses.find((x) => x.verseNumber === v)?.text ?? '';
+  }
   function commitHighlights(next: HighlightMap) {
     setHighlights(next);
     if (translation) saveHighlights(translation, code, chapter, next);
@@ -103,13 +111,16 @@ export function ChapterReaderClient() {
       else next[v] = hex;
     }
     commitHighlights(next);
-    setPalette(null);
+    setMenu(null);
     window.getSelection()?.removeAllRanges();
+  }
+  function openMenu(verses: number[], x: number, y: number) {
+    setMenu({ verses, x, y, stage: 'actions' });
   }
   function onVerseClick(e: React.MouseEvent<HTMLParagraphElement>, verse: number) {
     e.stopPropagation();
     const rect = e.currentTarget.getBoundingClientRect();
-    setPalette({ verses: [verse], x: rect.left + rect.width / 2, y: rect.bottom + 6 });
+    openMenu([verse], rect.left + rect.width / 2, rect.bottom + 6);
   }
   function onArticleMouseUp() {
     const sel = window.getSelection();
@@ -125,16 +136,53 @@ export function ChapterReaderClient() {
     if (!Number.isFinite(from) || !Number.isFinite(to)) return;
     const lo = Math.min(from, to);
     const hi = Math.min(Math.max(from, to), lo + 149);
-    const verses = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
     const rect = range.getBoundingClientRect();
-    setPalette({ verses, x: rect.left + rect.width / 2, y: rect.bottom + 6 });
+    openMenu(
+      Array.from({ length: hi - lo + 1 }, (_, i) => lo + i),
+      rect.left + rect.width / 2,
+      rect.bottom + 6,
+    );
   }
   useEffect(() => {
-    if (!palette) return;
-    const close = () => setPalette(null);
+    if (!menu) return;
+    const close = () => setMenu(null);
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
-  }, [palette]);
+  }, [menu]);
+
+  function addToPrayer(verses: number[]) {
+    const from = Math.min(...verses);
+    const to = Math.max(...verses);
+    const text = verses
+      .map((v) => verseText(v))
+      .filter(Boolean)
+      .join(' ');
+    if (!text) return;
+    addPrayer({
+      bookCode: code,
+      chapter,
+      verseFrom: from,
+      verseTo: to,
+      reference: `${bookName(code, lang)} ${chapter}:${from === to ? String(from) : `${from}-${to}`}`,
+      text,
+    });
+    setMenu(null);
+    setToast(t('common:menuAdded'));
+  }
+  function openPhoto(verses: number[]) {
+    const from = Math.min(...verses);
+    const to = Math.max(...verses);
+    const picked = verses
+      .slice(0, 4)
+      .map((v) => verseText(v))
+      .filter(Boolean)
+      .join(' ');
+    setPhoto({
+      text: picked,
+      reference: `${bookName(code, lang)} ${chapter}:${from === to ? String(from) : `${from}-${to}`}`,
+    });
+    setMenu(null);
+  }
 
   function changeSize(delta: number) {
     const next = clampSize(fontSize + delta);
@@ -195,12 +243,7 @@ export function ChapterReaderClient() {
   return (
     <main className="min-h-screen p-4 md:p-8" style={{ backgroundColor: tokens.background }}>
       <div className="mx-auto w-full max-w-[720px]">
-        <div style={{ marginBottom: 12 }}>
-          <Button variant="secondary" size="sm" onClick={() => router.push(`/bible/${code}`)}>
-            {t('backToChapters')}
-          </Button>
-        </div>
-
+        {/* Одна строка: слева «Главы»+«Пред.», центр — заголовок, справа «След.» */}
         <div
           style={{
             display: 'grid',
@@ -210,7 +253,10 @@ export function ChapterReaderClient() {
             marginBottom: 16,
           }}
         >
-          <div style={{ justifySelf: 'start' }}>
+          <div style={{ justifySelf: 'start', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <Button variant="secondary" size="sm" onClick={() => router.push(`/bible/${code}`)}>
+              {t('backToChapters')}
+            </Button>
             <Button
               variant="secondary"
               size="sm"
@@ -221,6 +267,7 @@ export function ChapterReaderClient() {
             </Button>
           </div>
           <div style={{ textAlign: 'center' }}>
+            <ChapterOrnament />
             <h1 className="text-2xl font-bold" style={{ color: tokens.text }}>
               {bookName(code, lang)} {chapter}
             </h1>
@@ -281,6 +328,12 @@ export function ChapterReaderClient() {
           </div>
         </div>
 
+        {toast && (
+          <p role="status" className="mb-3 text-sm" style={{ color: tokens.success }}>
+            {toast}
+          </p>
+        )}
+
         <article
           ref={articleRef}
           onMouseUp={onArticleMouseUp}
@@ -317,62 +370,17 @@ export function ChapterReaderClient() {
         </footer>
       </div>
 
-      {palette && (
-        <div
-          onMouseDown={(e) => e.stopPropagation()}
-          className="fixed z-50 flex items-center gap-1 rounded-card p-2"
-          style={{
-            left: Math.min(
-              palette.x,
-              (typeof window !== 'undefined' ? window.innerWidth : 1200) - 280,
-            ),
-            top: palette.y,
-            transform: 'translateX(-50%)',
-            backgroundColor: tokens.surface,
-            border: `1px solid ${tokens.border}`,
-            boxShadow: tokens.shadowMd,
-          }}
-          role="menu"
-          aria-label={t('highlight')}
-        >
-          {HIGHLIGHT_PALETTE.map((c) => (
-            <button
-              key={c.hex}
-              type="button"
-              title={c.name}
-              aria-label={c.name}
-              onClick={() => paintVerses(palette.verses, c.hex)}
-              style={{
-                width: 28,
-                height: 28,
-                borderRadius: '50%',
-                backgroundColor: c.hex,
-                border: `1px solid ${tokens.border}`,
-                cursor: 'pointer',
-              }}
-            />
-          ))}
-          <button
-            type="button"
-            title={t('clearHighlight')}
-            aria-label={t('clearHighlight')}
-            onClick={() => paintVerses(palette.verses, null)}
-            style={{
-              marginLeft: 4,
-              height: 28,
-              padding: '0 8px',
-              borderRadius: tokens.radiusButton,
-              fontSize: 12,
-              color: tokens.textSecondary,
-              border: `1px solid ${tokens.border}`,
-              backgroundColor: 'transparent',
-              cursor: 'pointer',
-            }}
-          >
-            ✕
-          </button>
-        </div>
+      {menu && (
+        <VerseActionMenu
+          state={menu}
+          onColors={() => setMenu({ ...menu, stage: 'colors' })}
+          onPaint={(hex) => paintVerses(menu.verses, hex)}
+          onClear={() => paintVerses(menu.verses, null)}
+          onPrayer={() => addToPrayer(menu.verses)}
+          onPhoto={() => openPhoto(menu.verses)}
+        />
       )}
+      <PhotoVerseModal payload={photo} onClose={() => setPhoto(null)} />
     </main>
   );
 }
