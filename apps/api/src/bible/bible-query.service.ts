@@ -398,6 +398,7 @@ export class BibleQueryService {
     translationCode?: string,
     bookCode?: string,
     limit = 50,
+    langCode?: string,
   ): Promise<VerseSearchDto[]> {
     const mapDto = (
       v: Prisma.BibleVerseGetPayload<{
@@ -419,7 +420,9 @@ export class BibleQueryService {
     ];
     const trWhere = translationCode
       ? { translation: { code: translationCode.toUpperCase() } }
-      : {};
+      : langCode
+        ? { translation: { languageCode: langCode.toLowerCase() } }
+        : {};
     const bkWhere = bookCode
       ? { book: { canonicalCode: bookCode.toUpperCase() } }
       : {};

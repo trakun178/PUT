@@ -34,6 +34,9 @@ export function AppFooter() {
           <Link href="/bible" style={link}>
             {t('footerBible')}
           </Link>
+          <Link href="/churches" style={link}>
+            {t('churches')}
+          </Link>
           <Link href="/donate" style={link}>
             {t('footerDonate')}
           </Link>

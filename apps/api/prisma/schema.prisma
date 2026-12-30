@@ -23,6 +23,7 @@ model User {
 
   settings         UserSettings?
   emailVerifications EmailVerification[]
+  churchMembers ChurchMember[]
   authIdentities   AuthIdentity[]
   refreshSessions  RefreshSession[]
   bookmarks        Bookmark[]
@@ -471,4 +472,59 @@ model ApocryphaVerse {
   @@unique([bookId, chapterNumber, verseNumber])
   @@index([bookId])
   @@map("apocrypha_verses")
+}
+
+// ==================== ЦЕРКВИ (ADR-033) ====================
+
+model Church {
+  id          String   @id @default(uuid()) @db.Uuid
+  slug        String   @unique
+  name        String
+  denomination String?
+  description String?
+  country     String
+  region      String?
+  city        String
+  address     String?  @map("address")
+  websiteUrl  String?  @map("website_url")
+  photoUrl    String?  @map("photo_url")
+  memberCount Int      @default(0) @map("member_count")
+  status      String   @default("pending_review") // approved публикуется (ADR-030)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  members     ChurchMember[]
+  photos      ChurchPhoto[]
+
+  @@index([country, region, city])
+  @@map("churches")
+}
+
+model ChurchMember {
+  id        String   @id @default(uuid()) @db.Uuid
+  churchId  String   @map("church_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid // связь с аккаунтом: фото/ФИО из профиля (6j)
+  fullName  String   @map("full_name")
+  role      String // bishop|pastor|prophet|teacher|worship|deacon|member
+  photoUrl  String?  @map("photo_url")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  church    Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([churchId, fullName, role])
+  @@index([churchId])
+  @@map("church_members")
+}
+
+model ChurchPhoto {
+  id        String   @id @default(uuid()) @db.Uuid
+  churchId  String   @map("church_id") @db.Uuid
+  url       String
+  caption   String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  church    Church   @relation(fields: [churchId], references: [id], onDelete: Cascade)
+  @@map("church_photos")
 }

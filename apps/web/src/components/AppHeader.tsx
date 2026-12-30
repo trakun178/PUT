@@ -94,6 +94,9 @@ export function AppHeader() {
           <Link href="/search" style={link}>
             {t('search')}
           </Link>
+          <Link href="/churches" style={link}>
+            {t('churches')}
+          </Link>
           <Link href="/donate" style={link}>
             {t('donate')}
           </Link>

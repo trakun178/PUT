@@ -71,10 +71,10 @@ export interface VerseSearchResult {
 }
 export function fetchSearch(
   q: string,
-  translation?: string,
-  limit = 30,
+  opts?: { lang?: string; translation?: string; limit?: number },
 ): Promise<VerseSearchResult[]> {
-  const qs = new URLSearchParams({ q, limit: String(limit) });
-  if (translation) qs.set('translation', translation);
+  const qs = new URLSearchParams({ q, limit: String(opts?.limit ?? 30) });
+  if (opts?.translation) qs.set('translation', opts.translation);
+  if (opts?.lang) qs.set('lang', opts.lang);
   return getJson(`/bible/search?${qs.toString()}`);
 }

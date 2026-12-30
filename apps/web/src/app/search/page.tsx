@@ -11,6 +11,7 @@ export default function SearchPage() {
   const { tokens } = useTheme();
   const lang = i18n.language === 'en' ? 'en' : 'ru';
   const [q, setQ] = useState('');
+  const [allLangs, setAllLangs] = useState(false);
   const [verses, setVerses] = useState<VerseSearchResult[] | null>(null);
   const [loading, setLoading] = useState(false);
   const query = q.trim().toLowerCase();
@@ -20,6 +21,7 @@ export default function SearchPage() {
       ? [
           { href: '/bible', label: t('footerBible') },
           { href: '/books', label: t('booksSection') },
+          { href: '/churches', label: t('churches') },
           { href: '/prayer', label: t('prayerSection') },
           { href: '/work', label: t('footerWork') },
           { href: '/donate', label: t('donate') },
@@ -34,13 +36,13 @@ export default function SearchPage() {
     }
     setLoading(true);
     const timer = setTimeout(() => {
-      fetchSearch(q.trim())
+      fetchSearch(q.trim(), { lang: allLangs ? undefined : lang })
         .then((r) => setVerses(r))
         .catch(() => setVerses([]))
         .finally(() => setLoading(false));
     }, 350);
     return () => clearTimeout(timer);
-  }, [query, q]);
+  }, [query, q, allLangs, lang]);
 
   return (
     <main className="min-h-screen p-4 md:p-8" style={{ backgroundColor: tokens.background }}>
@@ -65,6 +67,22 @@ export default function SearchPage() {
             boxShadow: tokens.shadowSm,
           }}
         />
+        <label
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            fontSize: 13,
+            color: tokens.textSecondary,
+          }}
+        >
+          <input
+            type="checkbox"
+            checked={allLangs}
+            onChange={(e) => setAllLangs(e.target.checked)}
+          />
+          {t('searchAllLangs')}
+        </label>
         {query.length < 2 && (
           <p className="text-sm" style={{ color: tokens.textSecondary }}>
             {t('searchHint')}

@@ -49,12 +49,14 @@ export class BiblePublicController {
     @Query('translation') translation?: string,
     @Query('book') book?: string,
     @Query('limit') limit?: string,
+    @Query('lang') lang?: string,
   ): Promise<VerseSearchDto[]> {
     return this.service.search(
       q,
       translation,
       book,
       limit ? Number(limit) : 50,
+      lang,
     );
   }
 }

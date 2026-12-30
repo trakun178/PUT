@@ -5,6 +5,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { HealthModule } from './health/health.module.js';
 import { BibleModule } from './bible/bible.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { ChurchesModule } from './churches/churches.module.js';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 
 @Module({
@@ -14,6 +15,7 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
     HealthModule,
     BibleModule,
     AuthModule,
+    ChurchesModule,
   ],
   providers: [
     // Глобальная защита: все маршруты требуют JWT, кроме помеченных @Public()

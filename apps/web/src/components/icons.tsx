@@ -82,3 +82,14 @@ export function IconChevron(props: SVGProps<SVGSVGElement>) {
     </svg>
   );
 }
+
+export function IconChurch(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...base(props)}>
+      <path d="M12 3v4" />
+      <path d="M10 5h4" />
+      <path d="M12 7l6 4v10H6V11z" />
+      <path d="M10 21v-5a2 2 0 0 1 4 0v5" />
+    </svg>
+  );
+}

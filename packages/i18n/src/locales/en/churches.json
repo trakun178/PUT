@@ -1,0 +1,27 @@
+{
+  "title": "Churches",
+  "country": "Country",
+  "region": "Region / state / republic",
+  "city": "City",
+  "query": "Name or denomination",
+  "none": "No churches found",
+  "noneHint": "Adjust filters; real churches are added via moderation",
+  "membersShort": "members",
+  "membersCount": "Members: {{count}}",
+  "hierarchy": "Ministers and hierarchy",
+  "photos": "Photos",
+  "address": "Address",
+  "website": "Website",
+  "backToList": "← All churches",
+  "noRegion": "No region",
+  "demoNote": "Entries are marked as demo for local development; real churches are added via moderation.",
+  "roles": {
+    "bishop": "Bishop",
+    "pastor": "Pastors",
+    "prophet": "Prophets",
+    "teacher": "Teachers",
+    "worship": "Levites (worship team)",
+    "deacon": "Deacons",
+    "member": "Members"
+  }
+}

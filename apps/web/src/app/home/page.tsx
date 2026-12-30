@@ -11,6 +11,7 @@ import {
   IconBook,
   IconCap,
   IconChevron,
+  IconChurch,
   IconLibrary,
   IconPlan,
   IconPrayer,
@@ -106,6 +107,7 @@ export default function HomePage() {
     { icon: <IconCap />, title: t('home:tileLessons') },
     { icon: <IconPlan />, title: t('home:tilePlans') },
     { icon: <IconVideo />, title: t('home:tileVideos') },
+    { icon: <IconChurch />, title: t('common:churches'), href: '/churches' },
   ];
 
   return (
