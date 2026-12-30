@@ -12,7 +12,6 @@ import { ART_SCENES, DAILY_REFS, dayIndex } from '@/components/daily-verse';
 import {
   IconBook,
   IconCap,
-  IconChevron,
   IconChurch,
   IconLibrary,
   IconPlan,
@@ -26,6 +25,8 @@ interface Snap {
   chapter: number;
   verse: number;
 }
+
+const LIKE_KEY = 'put.home.verseLike';
 
 function SceneArt({ index }: { index: number }) {
   const s = ART_SCENES[index % ART_SCENES.length];
@@ -79,6 +80,9 @@ export default function HomePage() {
   const [translations, setTranslations] = useState<TranslationInfo[] | null>(null);
   const [apocBooks, setApocBooks] = useState<ApocryphaBookInfo[] | null>(null);
   const [churches, setChurches] = useState<ChurchListItem[] | null>(null);
+  const [liked, setLiked] = useState(false);
+  const [likes, setLikes] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
 
   useEffect(() => {
     const loc = lang === 'en' ? 'en-US' : 'ru-RU';
@@ -103,7 +107,6 @@ export default function HomePage() {
     void load(1).then(setDevo);
   }, [lang]);
 
-  // Витрины разделов: каждая грузится независимо, сбой одной не ломает ленту.
   useEffect(() => {
     void fetchTranslations()
       .then(setTranslations)
@@ -116,6 +119,57 @@ export default function HomePage() {
       .catch(() => setChurches([]));
   }, []);
 
+  useEffect(() => {
+    try {
+      const raw = window.localStorage.getItem(LIKE_KEY);
+      if (raw) {
+        const p = JSON.parse(raw) as { liked?: boolean; count?: number };
+        setLiked(Boolean(p.liked));
+        setLikes(Number(p.count) || 0);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!note) return;
+    const id = setTimeout(() => setNote(null), 2600);
+    return () => clearTimeout(id);
+  }, [note]);
+
+  function toggleLike() {
+    const nextLiked = !liked;
+    const nextCount = Math.max(0, likes + (nextLiked ? 1 : -1));
+    setLiked(nextLiked);
+    setLikes(nextCount);
+    try {
+      window.localStorage.setItem(LIKE_KEY, JSON.stringify({ liked: nextLiked, count: nextCount }));
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function shareVerse() {
+    if (!verse) return;
+    const text = `«${verse.text}» (${refLabel(verse)})`;
+    const url = `${window.location.origin}/bible/${verse.book}/${verse.chapter}`;
+    if (typeof navigator !== 'undefined' && 'share' in navigator) {
+      try {
+        await navigator.share({ title: t('common:appName'), text, url });
+        return;
+      } catch {
+        /* отменено */
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(`${text} ${url}`);
+      setNote(t('home:shareCopied'));
+    } catch {
+      setNote(url);
+    }
+  }
+
   const refLabel = (s: Snap) => `${bookName(s.book, lang)} ${s.chapter}:${s.verse}`;
   const refl = DAILY_REFS[dayIndex(1)];
 
@@ -127,16 +181,38 @@ export default function HomePage() {
     border: `1px solid ${tokens.border}`,
     color: tokens.textSecondary,
   };
+  const emojiBtn = (active: boolean): CSSProperties => ({
+    display: 'inline-flex',
+    alignItems: 'center',
+    gap: 6,
+    height: 32,
+    padding: '0 10px',
+    borderRadius: 999,
+    border: '1px solid rgba(255,255,255,0.35)',
+    backgroundColor: active ? 'rgba(214,169,78,0.28)' : 'rgba(8,20,32,0.45)',
+    color: '#F7F8FA',
+    cursor: 'pointer',
+  });
+  const sceneLabel: CSSProperties = {
+    fontSize: 13,
+    fontWeight: 800,
+    letterSpacing: 1.2,
+    textTransform: 'uppercase',
+    color: '#FFFFFF',
+  };
 
+  // Шапка карточки-витрины: на мобильной кнопка уезжает вниз и тянется на всю ширину.
   function cardHead(icon: ReactNode, title: string, hint: string, action: ReactNode) {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <span style={{ color: tokens.primary, display: 'inline-flex' }}>{icon}</span>
-        <div style={{ flex: 1 }}>
-          <p style={{ fontWeight: 600, color: tokens.text }}>{title}</p>
-          <p style={{ fontSize: 13, color: tokens.textSecondary }}>{hint}</p>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <div className="flex flex-1 items-center gap-3">
+          <span style={{ color: tokens.primary, display: 'inline-flex' }}>{icon}</span>
+          <div>
+            <p style={{ fontWeight: 600, color: tokens.text }}>{title}</p>
+            <p style={{ fontSize: 13, color: tokens.textSecondary }}>{hint}</p>
+          </div>
         </div>
-        {action}
+        <div className="w-full md:w-auto">{action}</div>
       </div>
     );
   }
@@ -159,10 +235,11 @@ export default function HomePage() {
           </p>
         </header>
 
+        {/* Стих дня: заголовок сверху и жирнее, эмодзи-действия внизу */}
         <Card
           elevation="elevated"
           padding="none"
-          style={{ position: 'relative', overflow: 'hidden', minHeight: 190 }}
+          style={{ position: 'relative', overflow: 'hidden', minHeight: 220 }}
         >
           <SceneArt index={dayIndex()} />
           <div
@@ -171,23 +248,13 @@ export default function HomePage() {
               display: 'flex',
               flexDirection: 'column',
               gap: 8,
-              justifyContent: 'flex-end',
-              minHeight: 190,
-              padding: '18px 18px 16px',
-              background: 'linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(8,20,32,0.78) 100%)',
+              minHeight: 220,
+              padding: '14px 18px',
+              background:
+                'linear-gradient(180deg, rgba(8,20,32,0.55) 0%, rgba(8,20,32,0.30) 45%, rgba(8,20,32,0.82) 100%)',
             }}
           >
-            <span
-              style={{
-                fontSize: 12,
-                letterSpacing: 1.2,
-                textTransform: 'uppercase',
-                color: '#F7F8FA',
-                opacity: 0.85,
-              }}
-            >
-              {t('home:verseOfDay')}
-            </span>
+            <span style={sceneLabel}>{t('home:verseOfDay')}</span>
             <p
               style={{
                 color: '#FFFFFF',
@@ -198,7 +265,15 @@ export default function HomePage() {
             >
               {verse?.text ?? t('home:verseText')}
             </p>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div
+              style={{
+                marginTop: 'auto',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
               <span style={{ color: '#D6A94E', fontSize: 13, fontWeight: 600 }}>
                 {verse ? refLabel(verse) : 'John 3:16'}
               </span>
@@ -211,13 +286,50 @@ export default function HomePage() {
                 </Link>
               )}
             </div>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                onClick={toggleLike}
+                aria-pressed={liked}
+                aria-label={t('home:like')}
+                title={t('home:like')}
+                style={emojiBtn(liked)}
+              >
+                <span aria-hidden>{liked ? '❤️' : '🤍'}</span>
+                <span style={{ fontSize: 12, fontWeight: 700 }}>{likes}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setNote(t('home:commentSoon'))}
+                aria-label={t('home:comment')}
+                title={t('home:comment')}
+                style={emojiBtn(false)}
+              >
+                <span aria-hidden>💬</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void shareVerse()}
+                aria-label={t('home:share')}
+                title={t('home:share')}
+                style={emojiBtn(false)}
+              >
+                <span aria-hidden>📤</span>
+              </button>
+              {note && (
+                <span role="status" style={{ fontSize: 11, color: '#F7F8FA' }}>
+                  {note}
+                </span>
+              )}
+            </div>
           </div>
         </Card>
 
+        {/* Размышление дня: заголовок сверху и жирнее */}
         <Card
           elevation="elevated"
           padding="none"
-          style={{ position: 'relative', overflow: 'hidden', minHeight: 170 }}
+          style={{ position: 'relative', overflow: 'hidden', minHeight: 180 }}
         >
           <SceneArt index={dayIndex(1) + 3} />
           <div
@@ -226,61 +338,52 @@ export default function HomePage() {
               display: 'flex',
               flexDirection: 'column',
               gap: 8,
-              justifyContent: 'flex-end',
-              minHeight: 170,
-              padding: '18px 18px 16px',
-              background: 'linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(8,20,32,0.78) 100%)',
+              minHeight: 180,
+              padding: '14px 18px',
+              background:
+                'linear-gradient(180deg, rgba(8,20,32,0.55) 0%, rgba(8,20,32,0.30) 45%, rgba(8,20,32,0.82) 100%)',
             }}
           >
-            <span
-              style={{
-                fontSize: 12,
-                letterSpacing: 1.2,
-                textTransform: 'uppercase',
-                color: '#F7F8FA',
-                opacity: 0.85,
-              }}
-            >
-              {t('home:devotionalToday')}
-            </span>
+            <span style={sceneLabel}>{t('home:devotionalToday')}</span>
             <p style={{ color: '#FFFFFF', fontSize: 15, lineHeight: 1.7 }}>
               {devo?.text ?? t('home:devotionalSoon')}
             </p>
             <p style={{ color: '#E8EEF5', fontSize: 13, fontStyle: 'italic' }}>
               {lang === 'en' ? refl.reflEn : refl.reflRu}
             </p>
-            {devo && (
-              <span style={{ color: '#D6A94E', fontSize: 13, fontWeight: 600 }}>
-                {refLabel(devo)}
-              </span>
-            )}
+            <span style={{ marginTop: 'auto', color: '#D6A94E', fontSize: 13, fontWeight: 600 }}>
+              {devo ? refLabel(devo) : ''}
+            </span>
           </div>
         </Card>
 
         <Card elevation="elevated" padding="normal">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ color: tokens.accent, display: 'inline-flex' }}>
-              <IconPrayer width={28} height={28} />
-            </span>
-            <div style={{ flex: 1 }}>
-              <p style={{ fontWeight: 600, color: tokens.text }}>{t('home:startPrayer')}</p>
-              <p style={{ fontSize: 13, color: tokens.textSecondary }}>
-                {t('home:startPrayerHint')}
-              </p>
+          <div className="flex flex-col gap-3 md:flex-row md:items-center">
+            <div className="flex flex-1 items-center gap-3">
+              <span style={{ color: tokens.accent, display: 'inline-flex' }}>
+                <IconPrayer width={28} height={28} />
+              </span>
+              <div>
+                <p style={{ fontWeight: 600, color: tokens.text }}>{t('home:startPrayer')}</p>
+                <p style={{ fontSize: 13, color: tokens.textSecondary }}>
+                  {t('home:startPrayerHint')}
+                </p>
+              </div>
             </div>
-            <Button size="sm" onClick={() => router.push('/prayer')}>
-              {t('home:startPrayer')}
-            </Button>
+            <div className="w-full md:w-auto">
+              <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/prayer')}>
+                {t('home:startPrayer')}
+              </Button>
+            </div>
           </div>
         </Card>
 
-        {/* Витрина: Библия с переводами */}
         <Card elevation="elevated" padding="normal">
           {cardHead(
             <IconBook width={28} height={28} />,
             t('home:tileBible'),
             t('home:bibleHint'),
-            <Button size="sm" onClick={() => router.push('/bible')}>
+            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/bible')}>
               {t('home:read')}
             </Button>,
           )}
@@ -295,13 +398,12 @@ export default function HomePage() {
           )}
         </Card>
 
-        {/* Витрина: Книги (скрытые книги) */}
         <Card elevation="elevated" padding="normal">
           {cardHead(
             <IconLibrary width={28} height={28} />,
             t('home:tileBooks'),
             t('home:booksHint'),
-            <Button size="sm" variant="secondary" onClick={() => router.push('/books')}>
+            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/books')}>
               {t('home:open')}
             </Button>,
           )}
@@ -320,13 +422,12 @@ export default function HomePage() {
           </div>
         </Card>
 
-        {/* Витрина: Церкви с парой общин */}
         <Card elevation="elevated" padding="normal">
           {cardHead(
             <IconChurch width={28} height={28} />,
             t('common:churches'),
             t('home:churchesHint'),
-            <Button size="sm" variant="secondary" onClick={() => router.push('/churches')}>
+            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/churches')}>
               {t('home:find')}
             </Button>,
           )}

@@ -31,5 +31,10 @@
   "booksHint": "Hidden books (apocrypha) for study",
   "churchesHint": "Congregations and churches: search by country, region and city",
   "noBooksYet": "Access to books is not opened by the owner yet",
-  "noChurchesYet": "Church directory is empty for now"
+  "noChurchesYet": "Church directory is empty for now",
+  "like": "Like",
+  "comment": "Comment",
+  "share": "Share",
+  "shareCopied": "Text and link copied to clipboard",
+  "commentSoon": "Comments arrive in Roadmap Stage 2 (prayer community)"
 }
