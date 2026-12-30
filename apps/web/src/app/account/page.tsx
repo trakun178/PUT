@@ -27,9 +27,23 @@ export default function AccountPage() {
   return (
     <main className="min-h-screen p-4 md:p-8" style={{ backgroundColor: tokens.background }}>
       <div className="mx-auto flex w-full max-w-[560px] flex-col gap-4">
-        <h1 className="text-2xl font-bold" style={{ color: tokens.text }}>
-          {t('profile:myAccount')}
-        </h1>
+        {/* Шапка раздела: заголовок + кнопка «Пожертвовать» для гостя и авторизованного */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <h1 className="text-2xl font-bold" style={{ color: tokens.text }}>
+            {t('profile:myAccount')}
+          </h1>
+          <Button size="sm" onClick={() => router.push('/donate')}>
+            {t('common:donate')}
+          </Button>
+        </div>
 
         <Card elevation="elevated" padding="normal">
           {status === 'authed' && user ? (

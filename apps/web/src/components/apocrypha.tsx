@@ -7,6 +7,7 @@ import { Button, Card, LoadingState, ErrorState, useTheme } from '@put/ui';
 import {
   fetchApocryphaBooks,
   fetchApocryphaChapter,
+  type ApocryphaBookInfo,
   type ApocryphaChapterData,
 } from '@/lib/apocrypha-api';
 import {
@@ -109,6 +110,7 @@ export function ApocryphaReaderClient() {
   const { t } = useTranslation('bible');
   const { tokens } = useTheme();
   const [data, setData] = useState<ApocryphaChapterData | null>(null);
+  const [books, setBooks] = useState<ApocryphaBookInfo[]>([]);
   const [err, setErr] = useState(false);
   const [highlights, setHighlights] = useState<HighlightMap>({});
   const [menu, setMenu] = useState<VerseMenuState | null>(null);
@@ -127,6 +129,11 @@ export function ApocryphaReaderClient() {
     void load();
   }, [load]);
   useEffect(() => {
+    void fetchApocryphaBooks()
+      .then(setBooks)
+      .catch(() => setBooks([]));
+  }, []);
+  useEffect(() => {
     setHighlights(loadHighlights(APOC, code, chapter));
   }, [code, chapter]);
   useEffect(() => {
@@ -140,6 +147,8 @@ export function ApocryphaReaderClient() {
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
   }, [menu]);
+
+  const total = books.find((b) => b.code === code)?.chapterCount ?? chapter;
 
   function verseText(v: number): string {
     return data?.verses.find((x) => x.verseNumber === v)?.text ?? '';
@@ -235,6 +244,7 @@ export function ApocryphaReaderClient() {
   return (
     <main className="min-h-screen p-4 md:p-8" style={{ backgroundColor: tokens.background }}>
       <div className="mx-auto w-full max-w-[720px]">
+        {/* Навигация: слева «Главы»+«Пред.», центр — название, справа «След.» */}
         <div
           style={{
             display: 'grid',
@@ -244,15 +254,35 @@ export function ApocryphaReaderClient() {
             marginBottom: 16,
           }}
         >
-          <div style={{ justifySelf: 'start' }}>
+          <div style={{ justifySelf: 'start', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <Button variant="secondary" size="sm" onClick={() => router.push(`/books/${code}`)}>
               {t('backToChapters')}
             </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={chapter <= 1}
+              onClick={() => router.push(`/books/${code}/${chapter - 1}`)}
+            >
+              {t('prev')}
+            </Button>
           </div>
-          <h1 className="text-2xl font-bold" style={{ color: tokens.text, textAlign: 'center' }}>
+          <h1
+            className="text-xl font-bold md:text-2xl"
+            style={{ color: tokens.text, textAlign: 'center' }}
+          >
             {data.book.titleText} {chapter}
           </h1>
-          <div style={{ justifySelf: 'end' }} />
+          <div style={{ justifySelf: 'end' }}>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={chapter >= total}
+              onClick={() => router.push(`/books/${code}/${chapter + 1}`)}
+            >
+              {t('next')}
+            </Button>
+          </div>
         </div>
 
         <Card
