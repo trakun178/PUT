@@ -8,14 +8,20 @@
   "devotionalToday": "Размышление дня",
   "devotionalAuthor": "Автор: {{author}}",
   "startPrayer": "Начать молитву",
+  "startPrayerHint": "Личный дневник молитв появится в этом разделе",
   "continueReading": "Продолжить чтение",
   "readingPlans": "Планы чтения",
   "recommended": "Рекомендуемые материалы",
+  "communityPrayers": "Молитвенные просьбы сообщества",
+  "soonBadge": "Скоро",
   "tileBible": "Библия",
   "tileBooks": "Книги",
   "tileLessons": "Уроки",
   "tilePlans": "Планы",
   "tileVideos": "Видео",
-  "communityPrayers": "Молитвенные просьбы сообщества",
-  "soonBadge": "Скоро"
+  "tileWork": "Работа",
+  "workHint": "Раздел готовится: вакансии, служения и волонтёрство христианских организаций",
+  "prayerHint": "Раздел готовится: личный дневник молитв",
+  "verseText": "Ибо так возлюбил Бог мир, что отдал Сына Своего Единородного…",
+  "devotionalSoon": "Размышление дня скоро появится…"
 }

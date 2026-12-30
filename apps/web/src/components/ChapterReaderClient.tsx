@@ -16,13 +16,13 @@ import { isJesusWords } from '@/lib/jesus-words';
 import { ordinalRu, ordinalEn } from '@/lib/ordinals';
 import {
   initTranslationFromStorage,
-  setTranslation,
   subscribeTranslation,
+  initJwFromStorage,
+  subscribeJw,
 } from '@/lib/translation-store';
 
 const LINE_HEIGHT = 1.7; // ТЗ §6
 const FONT_KEY = 'put.bibleFontSize';
-const JW_KEY = 'put.bibleJesusWords'; // пункт 4: переключатель запоминается
 const clampSize = (n: number) => Math.min(28, Math.max(14, Math.round(n)));
 
 interface PaletteState {
@@ -45,23 +45,17 @@ export function ChapterReaderClient() {
   const [translation, setTranslationState] = useState<string | null>(() =>
     initTranslationFromStorage(),
   );
+  const [jwOn, setJwOn] = useState<boolean>(() => initJwFromStorage());
   const [fontSize, setFontSize] = useState(16);
   const [highlights, setHighlights] = useState<HighlightMap>({});
   const [palette, setPalette] = useState<PaletteState | null>(null);
-  const [jwOn, setJwOn] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false;
-    try {
-      return window.localStorage.getItem(JW_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
   const [speaking, setSpeaking] = useState(false);
   const articleRef = useRef<HTMLElement | null>(null);
 
   const ttsLang = translation === 'WEB' ? 'en-US' : 'ru-RU';
 
   useEffect(() => subscribeTranslation(setTranslationState), []);
+  useEffect(() => subscribeJw(setJwOn), []);
   useEffect(() => {
     const saved = Number(localStorage.getItem(FONT_KEY));
     if (Number.isFinite(saved) && saved > 0) setFontSize(clampSize(saved));
@@ -97,18 +91,6 @@ export function ChapterReaderClient() {
     },
     [],
   );
-
-  function toggleJw() {
-    setJwOn((v) => {
-      const next = !v;
-      try {
-        window.localStorage.setItem(JW_KEY, next ? '1' : '0');
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
-  }
 
   function commitHighlights(next: HighlightMap) {
     setHighlights(next);
@@ -213,57 +195,61 @@ export function ChapterReaderClient() {
   return (
     <main className="min-h-screen p-4 md:p-8" style={{ backgroundColor: tokens.background }}>
       <div className="mx-auto w-full max-w-[720px]">
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 8,
-            marginBottom: 12,
-          }}
-        >
-          <Button variant="ghost" size="sm" onClick={() => router.push(`/bible/${code}`)}>
+        <div style={{ marginBottom: 12 }}>
+          <Button variant="secondary" size="sm" onClick={() => router.push(`/bible/${code}`)}>
             {t('backToChapters')}
           </Button>
-          <div style={{ display: 'flex', gap: 8 }}>
-            {chapter > 1 && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => router.push(`/bible/${code}/${chapter - 1}`)}
-              >
-                {t('prev')}
-              </Button>
-            )}
-            {chapter < total && (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => router.push(`/bible/${code}/${chapter + 1}`)}
-              >
-                {t('next')}
-              </Button>
-            )}
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '1fr auto 1fr',
+            alignItems: 'center',
+            gap: 8,
+            marginBottom: 16,
+          }}
+        >
+          <div style={{ justifySelf: 'start' }}>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={chapter <= 1}
+              onClick={() => router.push(`/bible/${code}/${chapter - 1}`)}
+            >
+              {t('prev')}
+            </Button>
+          </div>
+          <div style={{ textAlign: 'center' }}>
+            <h1 className="text-2xl font-bold" style={{ color: tokens.text }}>
+              {bookName(code, lang)} {chapter}
+            </h1>
+            <p className="text-sm" style={{ color: tokens.textSecondary }}>
+              {data.translation.name}
+            </p>
+          </div>
+          <div style={{ justifySelf: 'end' }}>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={chapter >= total}
+              onClick={() => router.push(`/bible/${code}/${chapter + 1}`)}
+            >
+              {t('next')}
+            </Button>
           </div>
         </div>
 
-        <h1 className="mb-1 text-2xl font-bold" style={{ color: tokens.text }}>
-          {bookName(code, lang)} {chapter}
-        </h1>
-        <p className="mb-4 text-sm" style={{ color: tokens.textSecondary }}>
-          {data.translation.name}
-        </p>
-
         <div
           style={{
-            display: 'flex',
+            display: 'grid',
+            gridTemplateColumns: '1fr auto 1fr',
             alignItems: 'center',
-            justifyContent: 'space-between',
             gap: 8,
-            marginBottom: 12,
+            marginBottom: 16,
           }}
         >
-          <div style={{ display: 'flex', gap: 8 }}>
+          <div style={{ justifySelf: 'start' }}>
             <Button
               variant="secondary"
               size="icon"
@@ -273,6 +259,16 @@ export function ChapterReaderClient() {
             >
               A−
             </Button>
+          </div>
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={toggleSpeak}
+            disabled={typeof window === 'undefined' || !('speechSynthesis' in window)}
+          >
+            {speaking ? t('stopListen') : t('listen')}
+          </Button>
+          <div style={{ justifySelf: 'end' }}>
             <Button
               variant="secondary"
               size="icon"
@@ -281,24 +277,6 @@ export function ChapterReaderClient() {
               aria-label={t('fontBigger')}
             >
               A+
-            </Button>
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Button
-              variant={jwOn ? 'primary' : 'secondary'}
-              size="sm"
-              aria-pressed={jwOn}
-              onClick={toggleJw}
-            >
-              {t('jesusWords')}
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={toggleSpeak}
-              disabled={typeof window === 'undefined' || !('speechSynthesis' in window)}
-            >
-              {speaking ? t('stopListen') : t('listen')}
             </Button>
           </div>
         </div>
@@ -342,7 +320,7 @@ export function ChapterReaderClient() {
       {palette && (
         <div
           onMouseDown={(e) => e.stopPropagation()}
-          className="fixed z-50 flex items-center gap-1 rounded-card p-2 shadow-lg"
+          className="fixed z-50 flex items-center gap-1 rounded-card p-2"
           style={{
             left: Math.min(
               palette.x,

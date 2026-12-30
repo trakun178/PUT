@@ -73,7 +73,7 @@ export default function AccountPage() {
           )}
         </Card>
 
-        <Card elevation="outlined" padding="normal">
+        <Card elevation="elevated" padding="normal">
           <div className="flex flex-col gap-4">
             <div>
               <p className="mb-2 text-sm font-medium" style={{ color: tokens.text }}>

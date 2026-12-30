@@ -3,37 +3,59 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { SegmentedControl, useTheme, type SegmentOption } from '@put/ui';
+import { Button, useTheme } from '@put/ui';
 import { useAuth } from '@/lib/auth-context';
 import { fetchTranslations, type TranslationInfo } from '@/lib/bible-api';
 import {
+  initJwFromStorage,
   initTranslationFromStorage,
+  setJw,
   setTranslation,
+  subscribeJw,
   subscribeTranslation,
 } from '@/lib/translation-store';
 
+/** «Дмитрий Т.»: имя + первая буква фамилии; fallback — имя из email. */
+function shortName(displayName: string | null, email: string | null): string {
+  const src = (displayName ?? '').trim();
+  if (src) {
+    const parts = src.split(/\s+/);
+    if (parts.length >= 2) return `${parts[0]} ${parts[1].charAt(0).toUpperCase()}.`;
+    return parts[0];
+  }
+  if (email) return email.split('@')[0];
+  return '—';
+}
+
 export function AppHeader() {
-  const { t } = useTranslation(['common', 'profile']);
+  const { t } = useTranslation('common');
   const { tokens } = useTheme();
   const { user, status } = useAuth();
   const pathname = usePathname();
-  const inBible = (pathname ?? '').startsWith('/bible');
+  const inBible = (pathname ?? '').startsWith('/bible') || (pathname ?? '').startsWith('/books');
   const [translations, setTranslations] = useState<TranslationInfo[]>([]);
   const [current, setCurrent] = useState<string | null>(() => initTranslationFromStorage());
-  const initial = (user?.displayName ?? user?.email ?? 'Я').charAt(0).toUpperCase();
+  const [jwOn, setJwOn] = useState<boolean>(() => initJwFromStorage());
+  const [open, setOpen] = useState(false);
+  const name = status === 'authed' && user ? shortName(user.displayName, user.email) : null;
+  const initial = (name ?? 'Г').charAt(0).toUpperCase();
 
   useEffect(() => subscribeTranslation(setCurrent), []);
+  useEffect(() => subscribeJw(setJwOn), []);
   useEffect(() => {
     if (inBible)
       void fetchTranslations()
         .then(setTranslations)
         .catch(() => {});
   }, [inBible]);
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setOpen(false);
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [open]);
 
-  const opts: SegmentOption<string>[] = translations.map((tr) => ({
-    value: tr.code,
-    label: tr.abbreviation || tr.name,
-  }));
+  const link = { color: tokens.link, textDecoration: 'none', fontSize: 14 } as const;
 
   return (
     <header
@@ -43,6 +65,7 @@ export function AppHeader() {
         zIndex: 40,
         backgroundColor: tokens.surface,
         borderBottom: `1px solid ${tokens.border}`,
+        boxShadow: tokens.shadowSm,
       }}
     >
       <div
@@ -52,40 +75,33 @@ export function AppHeader() {
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 12,
-          height: 56,
+          minHeight: 56,
           maxWidth: 960,
-          padding: '0 16px',
+          padding: '8px 16px',
+          flexWrap: 'wrap',
         }}
       >
         <Link
           href="/home"
           style={{ fontSize: 18, fontWeight: 700, color: tokens.text, textDecoration: 'none' }}
         >
-          {t('common:appName')}
+          {t('appName')}
         </Link>
-        <nav style={{ display: 'flex', alignItems: 'center', gap: 16, fontSize: 14 }}>
-          {inBible && opts.length > 1 && (
-            <SegmentedControl
-              options={opts}
-              value={current ?? ''}
-              onChange={(v) => setTranslation(v)}
-              ariaLabel={t('common:translationsLabel')}
-            />
-          )}
-          <Link href="/donate" style={{ color: tokens.link }}>
-            {t('common:donate')}
+        <nav style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
+          <Link href="/bible" style={link}>
+            {t('readBible')}
+          </Link>
+          <Link href="/search" style={link}>
+            {t('search')}
+          </Link>
+          <Link href="/donate" style={link}>
+            {t('donate')}
           </Link>
           <Link
             href="/account"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 8,
-              color: tokens.link,
-              textDecoration: 'none',
-            }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, ...link }}
           >
-            {status === 'authed' && user ? (
+            {name ? (
               <>
                 <span
                   aria-hidden
@@ -104,14 +120,70 @@ export function AppHeader() {
                 >
                   {initial}
                 </span>
-                <span>
-                  {t('profile:myAccount')} {t('common:youLabel')}
-                </span>
+                <span>{name}</span>
               </>
             ) : (
-              <span>{t('profile:myAccount')}</span>
+              <span>{t('footerAccount')}</span>
             )}
           </Link>
+          {inBible && (
+            <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-expanded={open}
+                onClick={() => setOpen((v) => !v)}
+              >
+                {t('translationsLabel')}
+              </Button>
+              {open && (
+                <div
+                  style={{
+                    position: 'absolute',
+                    right: 0,
+                    top: 'calc(100% + 8px)',
+                    zIndex: 50,
+                    minWidth: 240,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 6,
+                    padding: 10,
+                    borderRadius: tokens.radiusCard,
+                    backgroundColor: tokens.surface,
+                    border: `1px solid ${tokens.border}`,
+                    boxShadow: tokens.shadowMd,
+                  }}
+                >
+                  {translations.map((tr) => (
+                    <Button
+                      key={tr.code}
+                      size="sm"
+                      variant={tr.code === current ? 'primary' : 'ghost'}
+                      style={{ justifyContent: 'space-between' }}
+                      onClick={() => {
+                        setTranslation(tr.code);
+                        setOpen(false);
+                      }}
+                    >
+                      <span>{tr.name}</span>
+                      <span style={{ opacity: 0.7, fontSize: 12 }}>
+                        {tr.languageCode.toUpperCase()}
+                      </span>
+                    </Button>
+                  ))}
+                  <div style={{ height: 1, backgroundColor: tokens.border, margin: '4px 0' }} />
+                  <Button
+                    size="sm"
+                    variant={jwOn ? 'primary' : 'secondary'}
+                    aria-pressed={jwOn}
+                    onClick={() => setJw(!jwOn)}
+                  >
+                    {t('jesusWords')}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
         </nav>
       </div>
     </header>

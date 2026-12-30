@@ -32,6 +32,11 @@
   "jesusWords": "Words of Jesus",
   "listen": "▶ Listen",
   "stopListen": "⏸ Stop",
+  "apocryphaTitle": "Hidden books (apocrypha)",
+  "apocryphaBanner": "These texts are not part of the biblical canon. Published for study with the owner's approval.",
+  "apocryphaEmpty": "Access to texts is not opened by the owner yet",
+  "apocryphaSource": "Source: getbible.net v2, public domain; non-canonical texts.",
+  "backToBooks": "← All hidden books",
   "errors": {
     "load": "Failed to load books",
     "chapter": "Failed to load chapter"

@@ -1,153 +1,280 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { useTranslation } from 'react-i18next';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useTranslation } from 'react-i18next';
 import { Button, Card, useTheme } from '@put/ui';
-import { useAuth } from '@/lib/auth-context';
+import { fetchChapter } from '@/lib/bible-api';
+import { bookName } from '@/lib/book-names';
+import { ART_SCENES, DAILY_REFS, dayIndex } from '@/components/daily-verse';
+import {
+  IconBook,
+  IconCap,
+  IconChevron,
+  IconLibrary,
+  IconPlan,
+  IconPrayer,
+  IconVideo,
+} from '@/components/icons';
+
+interface Snap {
+  text: string;
+  book: string;
+  chapter: number;
+  verse: number;
+}
+
+function SceneArt({ index }: { index: number }) {
+  const s = ART_SCENES[index % ART_SCENES.length];
+  const gid = `sky${index}`;
+  return (
+    <svg
+      viewBox="0 0 400 170"
+      preserveAspectRatio="none"
+      aria-hidden
+      style={{ position: 'absolute', inset: 0, width: '100%', height: '100%' }}
+    >
+      <defs>
+        <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={s.sky[0]} />
+          <stop offset="100%" stopColor={s.sky[1]} />
+        </linearGradient>
+      </defs>
+      <rect width="400" height="170" fill={`url(#${gid})`} />
+      {s.stars && (
+        <g fill="#FFFFFF" opacity="0.7">
+          {Array.from({ length: 14 }, (_, i) => (
+            <circle
+              key={i}
+              cx={((i * 53) % 392) + 4}
+              cy={((i * 29) % 80) + 6}
+              r={i % 3 === 0 ? 1.4 : 0.9}
+            />
+          ))}
+        </g>
+      )}
+      <circle cx={s.sunX} cy={s.sunY} r="20" fill={s.accent} opacity="0.9" />
+      <path d="M0 132 C 70 104 150 148 230 118 S 350 140 400 116 L400 170 L0 170 Z" fill={s.hill} />
+      <path
+        d="M0 148 C 90 128 190 160 280 138 S 370 152 400 142 L400 170 L0 170 Z"
+        fill={s.hill2}
+        opacity="0.9"
+      />
+    </svg>
+  );
+}
 
 export default function HomePage() {
-  const { t, i18n } = useTranslation(['home', 'auth', 'profile']);
+  const { t, i18n } = useTranslation(['home', 'common']);
   const { tokens } = useTheme();
-  const { user, status, signOut } = useAuth();
+  const router = useRouter();
+  const lang = i18n.language === 'en' ? 'en' : 'ru';
   const [today, setToday] = useState('');
+  const [greet, setGreet] = useState('greetingDay');
+  const [verse, setVerse] = useState<Snap | null>(null);
+  const [devo, setDevo] = useState<Snap | null>(null);
 
   useEffect(() => {
-    const loc = i18n.language === 'en' ? 'en-US' : 'ru-RU';
+    const loc = lang === 'en' ? 'en-US' : 'ru-RU';
     setToday(new Date().toLocaleDateString(loc));
-  }, [i18n.language]);
+    const h = new Date().getHours();
+    setGreet(h < 12 ? 'greetingMorning' : h < 18 ? 'greetingDay' : 'greetingEvening');
+  }, [lang]);
+
+  useEffect(() => {
+    const tr = lang === 'en' ? 'WEB' : 'SYNOD';
+    const load = async (offset: number): Promise<Snap | null> => {
+      const ref = DAILY_REFS[dayIndex(offset)];
+      try {
+        const ch = await fetchChapter(ref.book, ref.chapter, tr);
+        const v = ch.verses.find((x) => x.verseNumber === ref.verse);
+        return v ? { text: v.text, book: ref.book, chapter: ref.chapter, verse: ref.verse } : null;
+      } catch {
+        return null;
+      }
+    };
+    void load(0).then(setVerse);
+    void load(1).then(setDevo);
+  }, [lang]);
+
+  const refLabel = (s: Snap) => `${bookName(s.book, lang)} ${s.chapter}:${s.verse}`;
+  const refl = DAILY_REFS[dayIndex(1)];
+
+  const rows: Array<{ icon: React.ReactNode; title: string; href?: string }> = [
+    { icon: <IconBook />, title: t('home:tileBible'), href: '/bible' },
+    { icon: <IconLibrary />, title: t('home:tileBooks'), href: '/books' },
+    { icon: <IconCap />, title: t('home:tileLessons') },
+    { icon: <IconPlan />, title: t('home:tilePlans') },
+    { icon: <IconVideo />, title: t('home:tileVideos') },
+  ];
 
   return (
     <main className="min-h-screen p-4 md:p-8" style={{ backgroundColor: tokens.background }}>
-      <div className="mx-auto w-full max-w-[960px]">
-        <header className="mb-6">
+      <div className="mx-auto flex w-full max-w-[720px] flex-col gap-4">
+        <header>
           <h1 className="text-2xl font-bold" style={{ color: tokens.text }}>
-            {t('home:greetingMorning', { defaultValue: 'Доброе утро' })}
+            {t(`home:${greet}`)}
           </h1>
           <p className="text-sm" style={{ color: tokens.textSecondary }}>
-            {today
-              ? t('home:todayDate', { date: today })
-              : t('home:todayLabel', { defaultValue: 'Сегодня' })}
+            {today ? t('home:todayDate', { date: today }) : ''}
           </p>
-          <nav className="mt-3 flex flex-wrap items-center gap-3 text-sm">
-            <Link href="/bible" style={{ color: tokens.link }}>
-              {t('home:bible', { defaultValue: 'Библия' })}
-            </Link>
-            <Link href="/account" style={{ color: tokens.link }}>
-              {t('profile:myAccount', { defaultValue: 'Мой аккаунт' })}
-            </Link>
-            {status === 'authed' && user?.email ? (
-              <>
-                <span style={{ color: tokens.textSecondary }}>
-                  {t('auth:signedInAs', { email: user.email })}
-                </span>
-                <Button variant="ghost" size="sm" onClick={() => void signOut()}>
-                  {t('auth:signOut', { defaultValue: 'Выйти' })}
-                </Button>
-              </>
-            ) : (
-              <span style={{ color: tokens.textSecondary }}>
-                {t('profile:guestStatus', { defaultValue: 'Гостевой режим' })}
-              </span>
-            )}
-          </nav>
         </header>
 
-        <section className="grid gap-4 md:grid-cols-2">
-          <Card elevation="outlined" padding="compact">
-            <h2 className="mb-2 text-lg font-semibold" style={{ color: tokens.text }}>
-              {t('home:verseOfDay', { defaultValue: 'Стих дня' })}
-            </h2>
-            <blockquote className="italic" style={{ color: tokens.text }}>
-              {t('home:verseText', { defaultValue: 'Ибо так возлюбил Бог мир…' })}
-            </blockquote>
-            <cite className="mt-1 block text-xs" style={{ color: tokens.textSecondary }}>
-              John 3:16
-            </cite>
-          </Card>
-          <Card elevation="flat" padding="none">
-            <div className="p-4">
-              <h2 className="mb-2 text-lg font-semibold" style={{ color: tokens.text }}>
-                {t('home:devotionalToday', { defaultValue: 'Размышление дня' })}
-              </h2>
-              <p className="mb-3 text-sm" style={{ color: tokens.textSecondary }}>
-                {t('home:devotionalSoon', { defaultValue: 'Размышление дня скоро появится…' })}
-              </p>
-              <Button variant="ghost" size="sm">
-                {t('home:startPrayer', { defaultValue: 'Начать молитву' })}
-              </Button>
-            </div>
-          </Card>
-        </section>
-        <section
-          style={{
-            marginTop: 24,
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
-            gap: 12,
-          }}
+        {/* Лента карточек: стих дня → размышление → молитва → разделы */}
+        <Card
+          elevation="elevated"
+          padding="none"
+          style={{ position: 'relative', overflow: 'hidden', minHeight: 190 }}
         >
-          <Link
-            href="/bible"
+          <SceneArt index={dayIndex()} />
+          <div
             style={{
-              textDecoration: 'none',
+              position: 'relative',
               display: 'flex',
               flexDirection: 'column',
-              alignItems: 'center',
               gap: 8,
-              padding: 16,
-              borderRadius: tokens.radiusCard,
-              backgroundColor: tokens.surface,
-              border: `1px solid ${tokens.border}`,
-              boxShadow: tokens.shadowSm,
-              color: tokens.text,
+              justifyContent: 'flex-end',
+              minHeight: 190,
+              padding: '18px 18px 16px',
+              background: 'linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(8,20,32,0.78) 100%)',
             }}
           >
-            <span aria-hidden style={{ fontSize: 24 }}>
-              📖
-            </span>
-            <span style={{ fontWeight: 600 }}>{t('home:tileBible')}</span>
-          </Link>
-          {(
-            [
-              ['📚', t('home:tileBooks')],
-              ['🎓', t('home:tileLessons')],
-              ['✅', t('home:tilePlans')],
-              ['🎬', t('home:tileVideos')],
-            ] as Array<[string, string]>
-          ).map(([emoji, label]) => (
-            <div
-              key={label}
+            <span
               style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 8,
-                padding: 16,
-                borderRadius: tokens.radiusCard,
-                backgroundColor: tokens.surface,
-                border: `1px solid ${tokens.border}`,
-                color: tokens.textSecondary,
-                opacity: 0.8,
+                fontSize: 12,
+                letterSpacing: 1.2,
+                textTransform: 'uppercase',
+                color: '#F7F8FA',
+                opacity: 0.85,
               }}
             >
-              <span aria-hidden style={{ fontSize: 24 }}>
-                {emoji}
+              {t('home:verseOfDay')}
+            </span>
+            <p
+              style={{
+                color: '#FFFFFF',
+                fontSize: 17,
+                lineHeight: 1.7,
+                fontFamily: "'Charis SIL', Georgia, serif",
+              }}
+            >
+              {verse?.text ?? t('home:verseText')}
+            </p>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ color: '#D6A94E', fontSize: 13, fontWeight: 600 }}>
+                {verse ? refLabel(verse) : 'John 3:16'}
               </span>
-              <span style={{ fontWeight: 600, color: tokens.text }}>{label}</span>
-              <span
+              {verse && (
+                <Link
+                  href={`/bible/${verse.book}/${verse.chapter}`}
+                  style={{ color: '#F7F8FA', fontSize: 13 }}
+                >
+                  {t('home:verseContext')}
+                </Link>
+              )}
+            </div>
+          </div>
+        </Card>
+
+        <Card
+          elevation="elevated"
+          padding="none"
+          style={{ position: 'relative', overflow: 'hidden', minHeight: 170 }}
+        >
+          <SceneArt index={dayIndex(1) + 3} />
+          <div
+            style={{
+              position: 'relative',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 8,
+              justifyContent: 'flex-end',
+              minHeight: 170,
+              padding: '18px 18px 16px',
+              background: 'linear-gradient(180deg, rgba(0,0,0,0) 30%, rgba(8,20,32,0.78) 100%)',
+            }}
+          >
+            <span
+              style={{
+                fontSize: 12,
+                letterSpacing: 1.2,
+                textTransform: 'uppercase',
+                color: '#F7F8FA',
+                opacity: 0.85,
+              }}
+            >
+              {t('home:devotionalToday')}
+            </span>
+            <p style={{ color: '#FFFFFF', fontSize: 15, lineHeight: 1.7 }}>
+              {devo?.text ?? t('home:devotionalSoon')}
+            </p>
+            <p style={{ color: '#E8EEF5', fontSize: 13, fontStyle: 'italic' }}>
+              {lang === 'en' ? refl.reflEn : refl.reflRu}
+            </p>
+            {devo && (
+              <span style={{ color: '#D6A94E', fontSize: 13, fontWeight: 600 }}>
+                {refLabel(devo)}
+              </span>
+            )}
+          </div>
+        </Card>
+
+        <Card elevation="elevated" padding="normal">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span style={{ color: tokens.accent }}>
+              <IconPrayer width={28} height={28} />
+            </span>
+            <div style={{ flex: 1 }}>
+              <p style={{ fontWeight: 600, color: tokens.text }}>{t('home:startPrayer')}</p>
+              <p style={{ fontSize: 13, color: tokens.textSecondary }}>
+                {t('home:startPrayerHint')}
+              </p>
+            </div>
+            <Button size="sm" onClick={() => router.push('/prayer')}>
+              {t('home:startPrayer')}
+            </Button>
+          </div>
+        </Card>
+
+        {rows.map((r) => (
+          <Card key={r.title} elevation="elevated" padding="compact">
+            {r.href ? (
+              <Link
+                href={r.href}
                 style={{
-                  fontSize: 11,
-                  padding: '2px 8px',
-                  borderRadius: 999,
-                  backgroundColor: tokens.background,
-                  color: tokens.textSecondary,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  textDecoration: 'none',
+                  color: tokens.text,
                 }}
               >
-                {t('home:soonBadge')}
-              </span>
-            </div>
-          ))}
-        </section>
+                <span style={{ color: tokens.primary, display: 'inline-flex' }}>{r.icon}</span>
+                <span style={{ flex: 1, fontWeight: 600 }}>{r.title}</span>
+                <IconChevron width={18} height={18} style={{ color: tokens.textSecondary }} />
+              </Link>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: tokens.text }}>
+                <span style={{ color: tokens.textSecondary, display: 'inline-flex' }}>
+                  {r.icon}
+                </span>
+                <span style={{ flex: 1, fontWeight: 600 }}>{r.title}</span>
+                <span
+                  style={{
+                    fontSize: 11,
+                    padding: '2px 10px',
+                    borderRadius: 999,
+                    backgroundColor: tokens.background,
+                    color: tokens.textSecondary,
+                    border: `1px solid ${tokens.border}`,
+                  }}
+                >
+                  {t('home:soonBadge')}
+                </span>
+              </div>
+            )}
+          </Card>
+        ))}
       </div>
     </main>
   );

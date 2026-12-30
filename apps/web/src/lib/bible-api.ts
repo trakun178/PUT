@@ -27,7 +27,7 @@ export interface ChapterData {
   verses: ChapterVerse[];
 }
 
-async function getJson<T>(path: string): Promise<T> {
+export async function getJson<T>(path: string): Promise<T> {
   const base = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:4000/api/v1';
   const res = await fetch(`${base}${path}`, {
     credentials: 'include',
@@ -59,4 +59,22 @@ export function fetchChapter(
 ): Promise<ChapterData> {
   const qs = translation ? `?translation=${encodeURIComponent(translation)}` : '';
   return getJson(`/bible/books/${encodeURIComponent(code)}/chapters/${chapter}${qs}`);
+}
+
+export interface VerseSearchResult {
+  translationCode: string;
+  bookCode: string;
+  bookNameKey: string;
+  chapterNumber: number;
+  verseNumber: number;
+  text: string;
+}
+export function fetchSearch(
+  q: string,
+  translation?: string,
+  limit = 30,
+): Promise<VerseSearchResult[]> {
+  const qs = new URLSearchParams({ q, limit: String(limit) });
+  if (translation) qs.set('translation', translation);
+  return getJson(`/bible/search?${qs.toString()}`);
 }

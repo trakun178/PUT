@@ -8,14 +8,20 @@
   "devotionalToday": "Devotion of the Day",
   "devotionalAuthor": "By {{author}}",
   "startPrayer": "Start praying",
+  "startPrayerHint": "Personal prayer journal comes to this section",
   "continueReading": "Continue reading",
   "readingPlans": "Reading plans",
   "recommended": "Recommended resources",
+  "communityPrayers": "Community prayer requests",
+  "soonBadge": "Coming soon",
   "tileBible": "Bible",
   "tileBooks": "Books",
   "tileLessons": "Lessons",
   "tilePlans": "Plans",
   "tileVideos": "Videos",
-  "communityPrayers": "Community prayer requests",
-  "soonBadge": "Coming soon"
+  "tileWork": "Work",
+  "workHint": "Section coming: jobs, ministries and volunteering of Christian organisations",
+  "prayerHint": "Section coming: personal prayer journal",
+  "verseText": "For God so loved the world that he gave his one and only Son…",
+  "devotionalSoon": "Devotion of the day is coming soon…"
 }

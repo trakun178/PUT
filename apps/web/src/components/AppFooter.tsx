@@ -6,8 +6,15 @@ import { useTheme } from '@put/ui';
 export function AppFooter() {
   const { t } = useTranslation('common');
   const { tokens } = useTheme();
+  const link = { color: tokens.link, textDecoration: 'none', fontSize: 12 } as const;
   return (
-    <footer style={{ borderTop: `1px solid ${tokens.border}`, backgroundColor: tokens.surface }}>
+    <footer
+      style={{
+        borderTop: `1px solid ${tokens.border}`,
+        backgroundColor: tokens.surface,
+        boxShadow: tokens.shadowSm,
+      }}
+    >
       <div
         style={{
           margin: '0 auto',
@@ -16,24 +23,28 @@ export function AppFooter() {
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 12,
-          padding: '16px',
+          padding: 16,
           maxWidth: 960,
-          fontSize: 12,
-          color: tokens.textSecondary,
         }}
       >
-        <span>
+        <span style={{ fontSize: 12, color: tokens.textSecondary }}>
           {t('appName')} — {t('tagline')}
         </span>
-        <nav style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
-          <Link href="/bible" style={{ color: tokens.link }}>
+        <nav style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center' }}>
+          <Link href="/bible" style={link}>
             {t('footerBible')}
           </Link>
-          <Link href="/donate" style={{ color: tokens.link }}>
+          <Link href="/donate" style={link}>
             {t('footerDonate')}
           </Link>
-          <span>{t('footerNote')}</span>
-          <span>v0.6 · MVP</span>
+          <Link href="/account" style={link}>
+            {t('footerAccount')}
+          </Link>
+          <Link href="/work" style={link}>
+            {t('footerWork')}
+          </Link>
+          <span style={{ fontSize: 12, color: tokens.textSecondary }}>{t('footerNote')}</span>
+          <span style={{ fontSize: 12, color: tokens.textSecondary }}>v0.7 · MVP</span>
         </nav>
       </div>
     </footer>
