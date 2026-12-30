@@ -23,5 +23,13 @@
   "workHint": "Section coming: jobs, ministries and volunteering of Christian organisations",
   "prayerHint": "Section coming: personal prayer journal",
   "verseText": "For God so loved the world that he gave his one and only Son…",
-  "devotionalSoon": "Devotion of the day is coming soon…"
+  "devotionalSoon": "Devotion of the day is coming soon…",
+  "read": "Read",
+  "open": "Open",
+  "find": "Find",
+  "bibleHint": "Reading, search and listening to chapters",
+  "booksHint": "Hidden books (apocrypha) for study",
+  "churchesHint": "Congregations and churches: search by country, region and city",
+  "noBooksYet": "Access to books is not opened by the owner yet",
+  "noChurchesYet": "Church directory is empty for now"
 }

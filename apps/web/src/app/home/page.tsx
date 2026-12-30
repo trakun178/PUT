@@ -1,10 +1,12 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { Button, Card, useTheme } from '@put/ui';
-import { fetchChapter } from '@/lib/bible-api';
+import { fetchChapter, fetchTranslations, type TranslationInfo } from '@/lib/bible-api';
+import { fetchApocryphaBooks, type ApocryphaBookInfo } from '@/lib/apocrypha-api';
+import { fetchChurches, type ChurchListItem } from '@/lib/churches-api';
 import { bookName } from '@/lib/book-names';
 import { ART_SCENES, DAILY_REFS, dayIndex } from '@/components/daily-verse';
 import {
@@ -66,7 +68,7 @@ function SceneArt({ index }: { index: number }) {
 }
 
 export default function HomePage() {
-  const { t, i18n } = useTranslation(['home', 'common']);
+  const { t, i18n } = useTranslation(['home', 'common', 'churches']);
   const { tokens } = useTheme();
   const router = useRouter();
   const lang = i18n.language === 'en' ? 'en' : 'ru';
@@ -74,6 +76,9 @@ export default function HomePage() {
   const [greet, setGreet] = useState('greetingDay');
   const [verse, setVerse] = useState<Snap | null>(null);
   const [devo, setDevo] = useState<Snap | null>(null);
+  const [translations, setTranslations] = useState<TranslationInfo[] | null>(null);
+  const [apocBooks, setApocBooks] = useState<ApocryphaBookInfo[] | null>(null);
+  const [churches, setChurches] = useState<ChurchListItem[] | null>(null);
 
   useEffect(() => {
     const loc = lang === 'en' ? 'en-US' : 'ru-RU';
@@ -98,16 +103,48 @@ export default function HomePage() {
     void load(1).then(setDevo);
   }, [lang]);
 
+  // Витрины разделов: каждая грузится независимо, сбой одной не ломает ленту.
+  useEffect(() => {
+    void fetchTranslations()
+      .then(setTranslations)
+      .catch(() => setTranslations([]));
+    void fetchApocryphaBooks()
+      .then(setApocBooks)
+      .catch(() => setApocBooks([]));
+    void fetchChurches({})
+      .then(setChurches)
+      .catch(() => setChurches([]));
+  }, []);
+
   const refLabel = (s: Snap) => `${bookName(s.book, lang)} ${s.chapter}:${s.verse}`;
   const refl = DAILY_REFS[dayIndex(1)];
 
-  const rows: Array<{ icon: React.ReactNode; title: string; href?: string }> = [
-    { icon: <IconBook />, title: t('home:tileBible'), href: '/bible' },
-    { icon: <IconLibrary />, title: t('home:tileBooks'), href: '/books' },
+  const chip: CSSProperties = {
+    fontSize: 12,
+    padding: '4px 10px',
+    borderRadius: 999,
+    backgroundColor: tokens.background,
+    border: `1px solid ${tokens.border}`,
+    color: tokens.textSecondary,
+  };
+
+  function cardHead(icon: ReactNode, title: string, hint: string, action: ReactNode) {
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <span style={{ color: tokens.primary, display: 'inline-flex' }}>{icon}</span>
+        <div style={{ flex: 1 }}>
+          <p style={{ fontWeight: 600, color: tokens.text }}>{title}</p>
+          <p style={{ fontSize: 13, color: tokens.textSecondary }}>{hint}</p>
+        </div>
+        {action}
+      </div>
+    );
+  }
+
+  const soonRows: Array<{ icon: ReactNode; title: string }> = [
     { icon: <IconCap />, title: t('home:tileLessons') },
     { icon: <IconPlan />, title: t('home:tilePlans') },
     { icon: <IconVideo />, title: t('home:tileVideos') },
-    { icon: <IconChurch />, title: t('common:churches'), href: '/churches' },
   ];
 
   return (
@@ -122,7 +159,6 @@ export default function HomePage() {
           </p>
         </header>
 
-        {/* Лента карточек: стих дня → размышление → молитва → разделы */}
         <Card
           elevation="elevated"
           padding="none"
@@ -223,7 +259,7 @@ export default function HomePage() {
 
         <Card elevation="elevated" padding="normal">
           <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <span style={{ color: tokens.accent }}>
+            <span style={{ color: tokens.accent, display: 'inline-flex' }}>
               <IconPrayer width={28} height={28} />
             </span>
             <div style={{ flex: 1 }}>
@@ -238,43 +274,98 @@ export default function HomePage() {
           </div>
         </Card>
 
-        {rows.map((r) => (
-          <Card key={r.title} elevation="elevated" padding="compact">
-            {r.href ? (
-              <Link
-                href={r.href}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  textDecoration: 'none',
-                  color: tokens.text,
-                }}
-              >
-                <span style={{ color: tokens.primary, display: 'inline-flex' }}>{r.icon}</span>
-                <span style={{ flex: 1, fontWeight: 600 }}>{r.title}</span>
-                <IconChevron width={18} height={18} style={{ color: tokens.textSecondary }} />
-              </Link>
-            ) : (
-              <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: tokens.text }}>
-                <span style={{ color: tokens.textSecondary, display: 'inline-flex' }}>
-                  {r.icon}
+        {/* Витрина: Библия с переводами */}
+        <Card elevation="elevated" padding="normal">
+          {cardHead(
+            <IconBook width={28} height={28} />,
+            t('home:tileBible'),
+            t('home:bibleHint'),
+            <Button size="sm" onClick={() => router.push('/bible')}>
+              {t('home:read')}
+            </Button>,
+          )}
+          {translations && translations.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+              {translations.map((tr) => (
+                <span key={tr.code} style={chip}>
+                  {tr.name} · {tr.languageCode.toUpperCase()}
                 </span>
-                <span style={{ flex: 1, fontWeight: 600 }}>{r.title}</span>
-                <span
+              ))}
+            </div>
+          )}
+        </Card>
+
+        {/* Витрина: Книги (скрытые книги) */}
+        <Card elevation="elevated" padding="normal">
+          {cardHead(
+            <IconLibrary width={28} height={28} />,
+            t('home:tileBooks'),
+            t('home:booksHint'),
+            <Button size="sm" variant="secondary" onClick={() => router.push('/books')}>
+              {t('home:open')}
+            </Button>,
+          )}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+            {apocBooks && apocBooks.length > 0 ? (
+              apocBooks.slice(0, 3).map((b) => (
+                <span key={b.code} style={chip}>
+                  {b.titleText}
+                </span>
+              ))
+            ) : (
+              <span style={{ fontSize: 12, color: tokens.textSecondary }}>
+                {t('home:noBooksYet')}
+              </span>
+            )}
+          </div>
+        </Card>
+
+        {/* Витрина: Церкви с парой общин */}
+        <Card elevation="elevated" padding="normal">
+          {cardHead(
+            <IconChurch width={28} height={28} />,
+            t('common:churches'),
+            t('home:churchesHint'),
+            <Button size="sm" variant="secondary" onClick={() => router.push('/churches')}>
+              {t('home:find')}
+            </Button>,
+          )}
+          {churches && churches.length > 0 ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+              {churches.slice(0, 2).map((c) => (
+                <Link
+                  key={c.id}
+                  href={`/churches/${c.id}`}
                   style={{
-                    fontSize: 11,
-                    padding: '2px 10px',
-                    borderRadius: 999,
-                    backgroundColor: tokens.background,
-                    color: tokens.textSecondary,
-                    border: `1px solid ${tokens.border}`,
+                    textDecoration: 'none',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    fontSize: 13,
+                    color: tokens.text,
                   }}
                 >
-                  {t('home:soonBadge')}
-                </span>
-              </div>
-            )}
+                  <span style={{ fontWeight: 600 }}>{c.name}</span>
+                  <span style={{ color: tokens.textSecondary }}>
+                    {c.city} · {c.memberCount} {t('churches:membersShort')}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p style={{ marginTop: 12, fontSize: 12, color: tokens.textSecondary }}>
+              {t('home:noChurchesYet')}
+            </p>
+          )}
+        </Card>
+
+        {soonRows.map((r) => (
+          <Card key={r.title} elevation="elevated" padding="compact">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, color: tokens.text }}>
+              <span style={{ color: tokens.textSecondary, display: 'inline-flex' }}>{r.icon}</span>
+              <span style={{ flex: 1, fontWeight: 600 }}>{r.title}</span>
+              <span style={chip}>{t('home:soonBadge')}</span>
+            </div>
           </Card>
         ))}
       </div>
