@@ -76,5 +76,9 @@
   "photoOpacity": "Прозрачность подложки",
   "photoFontSans": "Санс",
   "photoFontSerif": "Сериф",
-  "photoFontHand": "Рукописный"
+  "photoFontHand": "Рукописный",
+  "navHome": "Дом",
+  "navBible": "Библия",
+  "navPlans": "Планы",
+  "navSearch": "Поиск"
 }

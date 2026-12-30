@@ -201,20 +201,21 @@ export default function HomePage() {
     color: '#FFFFFF',
   };
 
-  // Шапка карточки-витрины: на мобильной кнопка уезжает вниз и тянется на всю ширину.
-  function cardHead(icon: ReactNode, title: string, hint: string, action: ReactNode) {
+  // Шапка витрины: иконка + название + подсказка. Кнопка всегда ОТДЕЛЬНО, последней.
+  function vitrineHead(icon: ReactNode, title: string, hint: string) {
     return (
-      <div className="flex flex-col gap-3 md:flex-row md:items-center">
-        <div className="flex flex-1 items-center gap-3">
-          <span style={{ color: tokens.primary, display: 'inline-flex' }}>{icon}</span>
-          <div>
-            <p style={{ fontWeight: 600, color: tokens.text }}>{title}</p>
-            <p style={{ fontSize: 13, color: tokens.textSecondary }}>{hint}</p>
-          </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <span style={{ color: tokens.primary, display: 'inline-flex' }}>{icon}</span>
+        <div>
+          <p style={{ fontWeight: 600, color: tokens.text }}>{title}</p>
+          <p style={{ fontSize: 13, color: tokens.textSecondary }}>{hint}</p>
         </div>
-        <div className="w-full md:w-auto">{action}</div>
       </div>
     );
+  }
+  // Кнопка-действие: последний элемент карточки, на мобильной во всю ширину.
+  function actionLast(node: ReactNode) {
+    return <div className="mt-3 w-full md:w-auto">{node}</div>;
   }
 
   const soonRows: Array<{ icon: ReactNode; title: string }> = [
@@ -235,7 +236,6 @@ export default function HomePage() {
           </p>
         </header>
 
-        {/* Стих дня: заголовок сверху и жирнее, эмодзи-действия внизу */}
         <Card
           elevation="elevated"
           padding="none"
@@ -325,7 +325,6 @@ export default function HomePage() {
           </div>
         </Card>
 
-        {/* Размышление дня: заголовок сверху и жирнее */}
         <Card
           elevation="elevated"
           padding="none"
@@ -358,34 +357,23 @@ export default function HomePage() {
         </Card>
 
         <Card elevation="elevated" padding="normal">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center">
-            <div className="flex flex-1 items-center gap-3">
-              <span style={{ color: tokens.accent, display: 'inline-flex' }}>
-                <IconPrayer width={28} height={28} />
-              </span>
-              <div>
-                <p style={{ fontWeight: 600, color: tokens.text }}>{t('home:startPrayer')}</p>
-                <p style={{ fontSize: 13, color: tokens.textSecondary }}>
-                  {t('home:startPrayerHint')}
-                </p>
-              </div>
-            </div>
-            <div className="w-full md:w-auto">
-              <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/prayer')}>
-                {t('home:startPrayer')}
-              </Button>
-            </div>
-          </div>
+          {vitrineHead(
+            <IconPrayer width={28} height={28} />,
+            t('home:startPrayer'),
+            t('home:startPrayerHint'),
+          )}
+          {actionLast(
+            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/prayer')}>
+              {t('home:startPrayer')}
+            </Button>,
+          )}
         </Card>
 
         <Card elevation="elevated" padding="normal">
-          {cardHead(
+          {vitrineHead(
             <IconBook width={28} height={28} />,
             t('home:tileBible'),
             t('home:bibleHint'),
-            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/bible')}>
-              {t('home:read')}
-            </Button>,
           )}
           {translations && translations.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
@@ -396,16 +384,18 @@ export default function HomePage() {
               ))}
             </div>
           )}
+          {actionLast(
+            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/bible')}>
+              {t('home:read')}
+            </Button>,
+          )}
         </Card>
 
         <Card elevation="elevated" padding="normal">
-          {cardHead(
+          {vitrineHead(
             <IconLibrary width={28} height={28} />,
             t('home:tileBooks'),
             t('home:booksHint'),
-            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/books')}>
-              {t('home:open')}
-            </Button>,
           )}
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
             {apocBooks && apocBooks.length > 0 ? (
@@ -420,16 +410,18 @@ export default function HomePage() {
               </span>
             )}
           </div>
+          {actionLast(
+            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/books')}>
+              {t('home:open')}
+            </Button>,
+          )}
         </Card>
 
         <Card elevation="elevated" padding="normal">
-          {cardHead(
+          {vitrineHead(
             <IconChurch width={28} height={28} />,
             t('common:churches'),
             t('home:churchesHint'),
-            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/churches')}>
-              {t('home:find')}
-            </Button>,
           )}
           {churches && churches.length > 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
@@ -457,6 +449,11 @@ export default function HomePage() {
             <p style={{ marginTop: 12, fontSize: 12, color: tokens.textSecondary }}>
               {t('home:noChurchesYet')}
             </p>
+          )}
+          {actionLast(
+            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/churches')}>
+              {t('home:find')}
+            </Button>,
           )}
         </Card>
 

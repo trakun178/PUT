@@ -74,5 +74,9 @@
   "photoOpacity": "Overlay opacity",
   "photoFontSans": "Sans",
   "photoFontSerif": "Serif",
-  "photoFontHand": "Handwritten"
+  "photoFontHand": "Handwritten",
+  "navHome": "Home",
+  "navBible": "Bible",
+  "navPlans": "Plans",
+  "navSearch": "Search"
 }

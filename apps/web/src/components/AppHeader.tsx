@@ -15,7 +15,6 @@ import {
   subscribeTranslation,
 } from '@/lib/translation-store';
 
-/** «Дмитрий Т.»: имя + первая буква фамилии; fallback — имя из email. */
 function shortName(displayName: string | null, email: string | null): string {
   const src = (displayName ?? '').trim();
   if (src) {
@@ -78,7 +77,6 @@ export function AppHeader() {
           minHeight: 56,
           maxWidth: 960,
           padding: '8px 16px',
-          flexWrap: 'wrap',
         }}
       >
         <Link
@@ -87,48 +85,51 @@ export function AppHeader() {
         >
           {t('appName')}
         </Link>
-        <nav style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <Link href="/bible" style={link}>
-            {t('readBible')}
-          </Link>
-          <Link href="/search" style={link}>
-            {t('search')}
-          </Link>
-          <Link href="/churches" style={link}>
-            {t('churches')}
-          </Link>
-          <Link href="/donate" style={link}>
-            {t('donate')}
-          </Link>
-          <Link
-            href="/account"
-            style={{ display: 'inline-flex', alignItems: 'center', gap: 8, ...link }}
-          >
-            {name ? (
-              <>
-                <span
-                  aria-hidden
-                  style={{
-                    width: 28,
-                    height: 28,
-                    borderRadius: '50%',
-                    backgroundColor: tokens.primary,
-                    color: tokens.primaryText,
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    fontSize: 13,
-                    fontWeight: 600,
-                  }}
-                >
-                  {initial}
-                </span>
-                <span>{name}</span>
-              </>
-            ) : (
-              <span>{t('footerAccount')}</span>
-            )}
-          </Link>
+        <nav style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
+          {/* На мобильной ссылки живут в нижнем меню — в шапке только логотип и «Переводы» */}
+          <div className="hidden md:flex" style={{ alignItems: 'center', gap: 16 }}>
+            <Link href="/bible" style={link}>
+              {t('readBible')}
+            </Link>
+            <Link href="/search" style={link}>
+              {t('search')}
+            </Link>
+            <Link href="/churches" style={link}>
+              {t('churches')}
+            </Link>
+            <Link href="/donate" style={link}>
+              {t('donate')}
+            </Link>
+            <Link
+              href="/account"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 8, ...link }}
+            >
+              {name ? (
+                <>
+                  <span
+                    aria-hidden
+                    style={{
+                      width: 28,
+                      height: 28,
+                      borderRadius: '50%',
+                      backgroundColor: tokens.primary,
+                      color: tokens.primaryText,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {initial}
+                  </span>
+                  <span>{name}</span>
+                </>
+              ) : (
+                <span>{t('footerAccount')}</span>
+              )}
+            </Link>
+          </div>
           {inBible && (
             <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
               <Button
