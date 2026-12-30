@@ -32,7 +32,10 @@ export function VerseActionMenu({
       onMouseDown={(e) => e.stopPropagation()}
       className="fixed z-50 flex items-center gap-1 rounded-card p-2"
       style={{
-        left: Math.min(state.x, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 300),
+        left: Math.min(
+          Math.max(state.x, 160),
+          (typeof window !== 'undefined' ? window.innerWidth : 1200) - 160,
+        ),
         top: state.y,
         transform: 'translateX(-50%)',
         backgroundColor: tokens.surface,

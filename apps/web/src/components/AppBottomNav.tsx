@@ -5,23 +5,35 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '@put/ui';
 import { useAuth } from '@/lib/auth-context';
 
-/** Мобильная навигация вместо подвала: Дом, Библия, Планы, Поиск, Аватар. */
+/**
+ * Мобильная навигация вместо подвала (договорённость с владельцем):
+ * Дом, Библия, Планы, Поиск, Аватар/Войти. На десктопе скрыта.
+ */
 export function AppBottomNav() {
   const { t } = useTranslation(['common', 'profile']);
   const { tokens } = useTheme();
   const { user, status } = useAuth();
   const pathname = usePathname() ?? '';
-  const name =
-    status === 'authed' && user
-      ? (user.displayName ?? user.email ?? '').trim().split(/\s+/)[0]
-      : null;
-  const initial = (name ?? 'Г').charAt(0).toUpperCase();
+
+  // Короткая подпись вклада: «Дмитрий Т.» или префикс email — не расползается.
+  const tabName = (() => {
+    if (status !== 'authed' || !user) return null;
+    const src = (user.displayName ?? '').trim();
+    if (src) {
+      const p = src.split(/\s+/);
+      return p.length >= 2 ? `${p[0]} ${p[1].charAt(0).toUpperCase()}.` : p[0];
+    }
+    if (user.email) return user.email.split('@')[0];
+    return null;
+  })();
+  const initial = (tabName ?? 'Г').charAt(0).toUpperCase();
 
   const itemStyle = (active: boolean) =>
     ({
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
+      justifyContent: 'center',
       gap: 2,
       padding: '8px 4px 10px',
       minHeight: 56,
@@ -30,6 +42,13 @@ export function AppBottomNav() {
       fontSize: 11,
       fontWeight: active ? 700 : 500,
     }) as const;
+
+  const labelStyle = {
+    maxWidth: 72,
+    overflow: 'hidden',
+    textOverflow: 'ellipsis',
+    whiteSpace: 'nowrap',
+  } as const;
 
   const items = [
     {
@@ -84,7 +103,7 @@ export function AppBottomNav() {
             <span aria-hidden style={{ fontSize: 20, lineHeight: 1 }}>
               {it.emoji}
             </span>
-            <span>{it.label}</span>
+            <span style={labelStyle}>{it.label}</span>
           </Link>
         ))}
         <Link
@@ -115,7 +134,7 @@ export function AppBottomNav() {
               👤
             </span>
           )}
-          <span>{name ?? t('profile:signIn')}</span>
+          <span style={labelStyle}>{tabName ?? t('profile:signIn')}</span>
         </Link>
       </div>
     </nav>

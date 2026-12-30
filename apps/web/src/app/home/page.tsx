@@ -68,6 +68,50 @@ function SceneArt({ index }: { index: number }) {
   );
 }
 
+/**
+ * Витрина раздела: на десктопе кнопка действия справа в шапке карточки,
+ * на мобильной — последним элементом, во всю ширину (договорённость с владельцем).
+ */
+function Vitrine({
+  icon,
+  title,
+  hint,
+  actionLabel,
+  onAction,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  hint: string;
+  actionLabel: string;
+  onAction: () => void;
+  children?: ReactNode;
+}) {
+  const { tokens } = useTheme();
+  return (
+    <Card elevation="elevated" padding="normal">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+        <span style={{ color: tokens.primary, display: 'inline-flex' }}>{icon}</span>
+        <div style={{ flex: 1 }}>
+          <p style={{ fontWeight: 600, color: tokens.text }}>{title}</p>
+          <p style={{ fontSize: 13, color: tokens.textSecondary }}>{hint}</p>
+        </div>
+        <div className="hidden md:block">
+          <Button size="sm" onClick={onAction}>
+            {actionLabel}
+          </Button>
+        </div>
+      </div>
+      {children}
+      <div className="mt-3 md:hidden">
+        <Button size="sm" fullWidth onClick={onAction}>
+          {actionLabel}
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
 export default function HomePage() {
   const { t, i18n } = useTranslation(['home', 'common', 'churches']);
   const { tokens } = useTheme();
@@ -150,6 +194,9 @@ export default function HomePage() {
     }
   }
 
+  const refLabel = (s: Snap) => `${bookName(s.book, lang)} ${s.chapter}:${s.verse}`;
+  const refl = DAILY_REFS[dayIndex(1)];
+
   async function shareVerse() {
     if (!verse) return;
     const text = `«${verse.text}» (${refLabel(verse)})`;
@@ -169,9 +216,6 @@ export default function HomePage() {
       setNote(url);
     }
   }
-
-  const refLabel = (s: Snap) => `${bookName(s.book, lang)} ${s.chapter}:${s.verse}`;
-  const refl = DAILY_REFS[dayIndex(1)];
 
   const chip: CSSProperties = {
     fontSize: 12,
@@ -200,23 +244,15 @@ export default function HomePage() {
     textTransform: 'uppercase',
     color: '#FFFFFF',
   };
-
-  // Шапка витрины: иконка + название + подсказка. Кнопка всегда ОТДЕЛЬНО, последней.
-  function vitrineHead(icon: ReactNode, title: string, hint: string) {
-    return (
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <span style={{ color: tokens.primary, display: 'inline-flex' }}>{icon}</span>
-        <div>
-          <p style={{ fontWeight: 600, color: tokens.text }}>{title}</p>
-          <p style={{ fontSize: 13, color: tokens.textSecondary }}>{hint}</p>
-        </div>
-      </div>
-    );
-  }
-  // Кнопка-действие: последний элемент карточки, на мобильной во всю ширину.
-  function actionLast(node: ReactNode) {
-    return <div className="mt-3 w-full md:w-auto">{node}</div>;
-  }
+  const sceneOverlay: CSSProperties = {
+    position: 'relative',
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 8,
+    padding: '14px 18px',
+    background:
+      'linear-gradient(180deg, rgba(8,20,32,0.55) 0%, rgba(8,20,32,0.30) 45%, rgba(8,20,32,0.82) 100%)',
+  };
 
   const soonRows: Array<{ icon: ReactNode; title: string }> = [
     { icon: <IconCap />, title: t('home:tileLessons') },
@@ -242,18 +278,7 @@ export default function HomePage() {
           style={{ position: 'relative', overflow: 'hidden', minHeight: 220 }}
         >
           <SceneArt index={dayIndex()} />
-          <div
-            style={{
-              position: 'relative',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-              minHeight: 220,
-              padding: '14px 18px',
-              background:
-                'linear-gradient(180deg, rgba(8,20,32,0.55) 0%, rgba(8,20,32,0.30) 45%, rgba(8,20,32,0.82) 100%)',
-            }}
-          >
+          <div style={{ ...sceneOverlay, minHeight: 220 }}>
             <span style={sceneLabel}>{t('home:verseOfDay')}</span>
             <p
               style={{
@@ -331,18 +356,7 @@ export default function HomePage() {
           style={{ position: 'relative', overflow: 'hidden', minHeight: 180 }}
         >
           <SceneArt index={dayIndex(1) + 3} />
-          <div
-            style={{
-              position: 'relative',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-              minHeight: 180,
-              padding: '14px 18px',
-              background:
-                'linear-gradient(180deg, rgba(8,20,32,0.55) 0%, rgba(8,20,32,0.30) 45%, rgba(8,20,32,0.82) 100%)',
-            }}
-          >
+          <div style={{ ...sceneOverlay, minHeight: 180 }}>
             <span style={sceneLabel}>{t('home:devotionalToday')}</span>
             <p style={{ color: '#FFFFFF', fontSize: 15, lineHeight: 1.7 }}>
               {devo?.text ?? t('home:devotionalSoon')}
@@ -356,25 +370,21 @@ export default function HomePage() {
           </div>
         </Card>
 
-        <Card elevation="elevated" padding="normal">
-          {vitrineHead(
-            <IconPrayer width={28} height={28} />,
-            t('home:startPrayer'),
-            t('home:startPrayerHint'),
-          )}
-          {actionLast(
-            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/prayer')}>
-              {t('home:startPrayer')}
-            </Button>,
-          )}
-        </Card>
+        <Vitrine
+          icon={<IconPrayer width={28} height={28} />}
+          title={t('home:startPrayer')}
+          hint={t('home:startPrayerHint')}
+          actionLabel={t('home:startPrayer')}
+          onAction={() => router.push('/prayer')}
+        />
 
-        <Card elevation="elevated" padding="normal">
-          {vitrineHead(
-            <IconBook width={28} height={28} />,
-            t('home:tileBible'),
-            t('home:bibleHint'),
-          )}
+        <Vitrine
+          icon={<IconBook width={28} height={28} />}
+          title={t('home:tileBible')}
+          hint={t('home:bibleHint')}
+          actionLabel={t('home:read')}
+          onAction={() => router.push('/bible')}
+        >
           {translations && translations.length > 0 && (
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
               {translations.map((tr) => (
@@ -384,19 +394,15 @@ export default function HomePage() {
               ))}
             </div>
           )}
-          {actionLast(
-            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/bible')}>
-              {t('home:read')}
-            </Button>,
-          )}
-        </Card>
+        </Vitrine>
 
-        <Card elevation="elevated" padding="normal">
-          {vitrineHead(
-            <IconLibrary width={28} height={28} />,
-            t('home:tileBooks'),
-            t('home:booksHint'),
-          )}
+        <Vitrine
+          icon={<IconLibrary width={28} height={28} />}
+          title={t('home:tileBooks')}
+          hint={t('home:booksHint')}
+          actionLabel={t('home:open')}
+          onAction={() => router.push('/books')}
+        >
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
             {apocBooks && apocBooks.length > 0 ? (
               apocBooks.slice(0, 3).map((b) => (
@@ -410,19 +416,15 @@ export default function HomePage() {
               </span>
             )}
           </div>
-          {actionLast(
-            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/books')}>
-              {t('home:open')}
-            </Button>,
-          )}
-        </Card>
+        </Vitrine>
 
-        <Card elevation="elevated" padding="normal">
-          {vitrineHead(
-            <IconChurch width={28} height={28} />,
-            t('common:churches'),
-            t('home:churchesHint'),
-          )}
+        <Vitrine
+          icon={<IconChurch width={28} height={28} />}
+          title={t('common:churches')}
+          hint={t('home:churchesHint')}
+          actionLabel={t('home:find')}
+          onAction={() => router.push('/churches')}
+        >
           {churches && churches.length > 0 ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
               {churches.slice(0, 2).map((c) => (
@@ -450,12 +452,7 @@ export default function HomePage() {
               {t('home:noChurchesYet')}
             </p>
           )}
-          {actionLast(
-            <Button size="sm" className="w-full md:w-auto" onClick={() => router.push('/churches')}>
-              {t('home:find')}
-            </Button>,
-          )}
-        </Card>
+        </Vitrine>
 
         {soonRows.map((r) => (
           <Card key={r.title} elevation="elevated" padding="compact">
