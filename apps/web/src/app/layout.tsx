@@ -5,6 +5,7 @@ import { I18nProvider } from '@/lib/i18n-provider';
 import { ThemeProvider } from '@put/ui';
 import { AuthProvider } from '@/lib/auth-context';
 import { AppHeader } from '@/components/AppHeader';
+import { AppFooter } from '@/components/AppFooter';
 
 const inter = Inter({ subsets: ['latin', 'cyrillic'] });
 
@@ -24,8 +25,11 @@ export default function RootLayout({
         <ThemeProvider initialSetting="system">
           <I18nProvider>
             <AuthProvider>
-              <AppHeader />
-              {children}
+              <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
+                <AppHeader />
+                <div style={{ flex: 1 }}>{children}</div>
+                <AppFooter />
+              </div>
             </AuthProvider>
           </I18nProvider>
         </ThemeProvider>

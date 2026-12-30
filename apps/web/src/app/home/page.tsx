@@ -78,6 +78,76 @@ export default function HomePage() {
             </div>
           </Card>
         </section>
+        <section
+          style={{
+            marginTop: 24,
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+            gap: 12,
+          }}
+        >
+          <Link
+            href="/bible"
+            style={{
+              textDecoration: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 8,
+              padding: 16,
+              borderRadius: tokens.radiusCard,
+              backgroundColor: tokens.surface,
+              border: `1px solid ${tokens.border}`,
+              boxShadow: tokens.shadowSm,
+              color: tokens.text,
+            }}
+          >
+            <span aria-hidden style={{ fontSize: 24 }}>
+              📖
+            </span>
+            <span style={{ fontWeight: 600 }}>{t('home:tileBible')}</span>
+          </Link>
+          {(
+            [
+              ['📚', t('home:tileBooks')],
+              ['🎓', t('home:tileLessons')],
+              ['✅', t('home:tilePlans')],
+              ['🎬', t('home:tileVideos')],
+            ] as Array<[string, string]>
+          ).map(([emoji, label]) => (
+            <div
+              key={label}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 8,
+                padding: 16,
+                borderRadius: tokens.radiusCard,
+                backgroundColor: tokens.surface,
+                border: `1px solid ${tokens.border}`,
+                color: tokens.textSecondary,
+                opacity: 0.8,
+              }}
+            >
+              <span aria-hidden style={{ fontSize: 24 }}>
+                {emoji}
+              </span>
+              <span style={{ fontWeight: 600, color: tokens.text }}>{label}</span>
+              <span
+                style={{
+                  fontSize: 11,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  backgroundColor: tokens.background,
+                  color: tokens.textSecondary,
+                }}
+              >
+                {t('home:soonBadge')}
+              </span>
+            </div>
+          ))}
+        </section>
       </div>
     </main>
   );

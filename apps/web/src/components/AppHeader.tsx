@@ -1,33 +1,90 @@
 'use client';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { useTheme } from '@put/ui';
+import { SegmentedControl, useTheme, type SegmentOption } from '@put/ui';
 import { useAuth } from '@/lib/auth-context';
+import { fetchTranslations, type TranslationInfo } from '@/lib/bible-api';
+import {
+  initTranslationFromStorage,
+  setTranslation,
+  subscribeTranslation,
+} from '@/lib/translation-store';
 
-/**
- * Глобальная шапка: с любой страницы — на главную (пункт 2 владельца),
- * кнопка «Пожертвовать» и вход в «Мой аккаунт» с аватаром и меткой «(Вы)».
- */
 export function AppHeader() {
   const { t } = useTranslation(['common', 'profile']);
   const { tokens } = useTheme();
   const { user, status } = useAuth();
+  const pathname = usePathname();
+  const inBible = (pathname ?? '').startsWith('/bible');
+  const [translations, setTranslations] = useState<TranslationInfo[]>([]);
+  const [current, setCurrent] = useState<string | null>(() => initTranslationFromStorage());
   const initial = (user?.displayName ?? user?.email ?? 'Я').charAt(0).toUpperCase();
+
+  useEffect(() => subscribeTranslation(setCurrent), []);
+  useEffect(() => {
+    if (inBible)
+      void fetchTranslations()
+        .then(setTranslations)
+        .catch(() => {});
+  }, [inBible]);
+
+  const opts: SegmentOption<string>[] = translations.map((tr) => ({
+    value: tr.code,
+    label: tr.abbreviation || tr.name,
+  }));
 
   return (
     <header
-      className="sticky top-0 z-40"
-      style={{ backgroundColor: tokens.surface, borderBottom: `1px solid ${tokens.border}` }}
+      style={{
+        position: 'sticky',
+        top: 0,
+        zIndex: 40,
+        backgroundColor: tokens.surface,
+        borderBottom: `1px solid ${tokens.border}`,
+      }}
     >
-      <div className="mx-auto flex h-14 w-full max-w-[960px] items-center justify-between px-4">
-        <Link href="/home" className="text-lg font-bold" style={{ color: tokens.text }}>
+      <div
+        style={{
+          margin: '0 auto',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 12,
+          height: 56,
+          maxWidth: 960,
+          padding: '0 16px',
+        }}
+      >
+        <Link
+          href="/home"
+          style={{ fontSize: 18, fontWeight: 700, color: tokens.text, textDecoration: 'none' }}
+        >
           {t('common:appName')}
         </Link>
-        <nav className="flex items-center gap-4 text-sm">
+        <nav style={{ display: 'flex', alignItems: 'center', gap: 16, fontSize: 14 }}>
+          {inBible && opts.length > 1 && (
+            <SegmentedControl
+              options={opts}
+              value={current ?? ''}
+              onChange={(v) => setTranslation(v)}
+              ariaLabel={t('common:translationsLabel')}
+            />
+          )}
           <Link href="/donate" style={{ color: tokens.link }}>
             {t('common:donate')}
           </Link>
-          <Link href="/account" className="flex items-center gap-2" style={{ color: tokens.link }}>
+          <Link
+            href="/account"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 8,
+              color: tokens.link,
+              textDecoration: 'none',
+            }}
+          >
             {status === 'authed' && user ? (
               <>
                 <span

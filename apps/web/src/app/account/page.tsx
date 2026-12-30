@@ -47,9 +47,11 @@ export default function AccountPage() {
                   </p>
                 )}
               </div>
-              <Button variant="secondary" onClick={() => void signOut()}>
-                {t('profile:logout')}
-              </Button>
+              <div>
+                <Button variant="secondary" onClick={() => void signOut()}>
+                  {t('profile:logout')}
+                </Button>
+              </div>
             </div>
           ) : (
             <div className="flex flex-col gap-3">

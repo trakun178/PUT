@@ -1,23 +1,9 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import {
-  Button,
-  LoadingState,
-  ErrorState,
-  EmptyState,
-  SegmentedControl,
-  useTheme,
-  type SegmentOption,
-} from '@put/ui';
-import {
-  fetchChapter,
-  fetchTranslations,
-  type ChapterData,
-  type TranslationInfo,
-} from '@/lib/bible-api';
+import { Button, LoadingState, ErrorState, EmptyState, useTheme } from '@put/ui';
+import { fetchChapter, type ChapterData } from '@/lib/bible-api';
 import { bookName } from '@/lib/book-names';
 import {
   HIGHLIGHT_PALETTE,
@@ -28,17 +14,22 @@ import {
 } from '@/lib/highlights';
 import { isJesusWords } from '@/lib/jesus-words';
 import { ordinalRu, ordinalEn } from '@/lib/ordinals';
+import {
+  initTranslationFromStorage,
+  setTranslation,
+  subscribeTranslation,
+} from '@/lib/translation-store';
 
 const LINE_HEIGHT = 1.7; // ТЗ §6
 const FONT_KEY = 'put.bibleFontSize';
-const TR_KEY = 'put.bibleTranslation'; // пункт 1: перевод запоминается
+const JW_KEY = 'put.bibleJesusWords'; // пункт 4: переключатель запоминается
 const clampSize = (n: number) => Math.min(28, Math.max(14, Math.round(n)));
 
 interface PaletteState {
   verses: number[];
   x: number;
   y: number;
-} // пункт 3: несколько стихов
+}
 
 export function ChapterReaderClient() {
   const params = useParams<{ book: string; chapter: string }>();
@@ -51,44 +42,33 @@ export function ChapterReaderClient() {
 
   const [data, setData] = useState<ChapterData | null>(null);
   const [err, setErr] = useState(false);
-  const [translations, setTranslations] = useState<TranslationInfo[]>([]);
-  const [translation, setTranslation] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null;
-    return window.localStorage.getItem(TR_KEY);
-  });
+  const [translation, setTranslationState] = useState<string | null>(() =>
+    initTranslationFromStorage(),
+  );
   const [fontSize, setFontSize] = useState(16);
   const [highlights, setHighlights] = useState<HighlightMap>({});
   const [palette, setPalette] = useState<PaletteState | null>(null);
-  const [jwOn, setJwOn] = useState(false);
+  const [jwOn, setJwOn] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(JW_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [speaking, setSpeaking] = useState(false);
   const articleRef = useRef<HTMLElement | null>(null);
 
   const ttsLang = translation === 'WEB' ? 'en-US' : 'ru-RU';
 
+  useEffect(() => subscribeTranslation(setTranslationState), []);
   useEffect(() => {
     const saved = Number(localStorage.getItem(FONT_KEY));
     if (Number.isFinite(saved) && saved > 0) setFontSize(clampSize(saved));
   }, []);
 
-  useEffect(() => {
-    void fetchTranslations()
-      .then((list) => {
-        setTranslations(list);
-        // Пункт 1: перевод по умолчанию = язык интерфейса, если выбора не было.
-        setTranslation((cur) => {
-          if (cur && list.some((x) => x.code === cur)) return cur;
-          const preferred = lang === 'en' ? 'WEB' : 'SYNOD';
-          const next = list.some((x) => x.code === preferred) ? preferred : (list[0]?.code ?? null);
-          if (next) localStorage.setItem(TR_KEY, next);
-          return next;
-        });
-      })
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   const load = useCallback(async () => {
-    if (!translation) return; // ждём разрешения перевода, чтобы не мигать WEB→SYNOD
+    if (!translation) return;
     setErr(false);
     try {
       setData(await fetchChapter(code, chapter, translation));
@@ -118,13 +98,16 @@ export function ChapterReaderClient() {
     [],
   );
 
-  function chooseTranslation(next: string) {
-    setTranslation(next);
-    try {
-      localStorage.setItem(TR_KEY, next);
-    } catch {
-      /* ignore */
-    }
+  function toggleJw() {
+    setJwOn((v) => {
+      const next = !v;
+      try {
+        window.localStorage.setItem(JW_KEY, next ? '1' : '0');
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
   }
 
   function commitHighlights(next: HighlightMap) {
@@ -146,7 +129,6 @@ export function ChapterReaderClient() {
     const rect = e.currentTarget.getBoundingClientRect();
     setPalette({ verses: [verse], x: rect.left + rect.width / 2, y: rect.bottom + 6 });
   }
-  // Пункт 3: выделение может охватывать несколько стихов — красим весь диапазон.
   function onArticleMouseUp() {
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
@@ -160,7 +142,7 @@ export function ChapterReaderClient() {
     const to = Number((endEl as HTMLElement).dataset.verse);
     if (!Number.isFinite(from) || !Number.isFinite(to)) return;
     const lo = Math.min(from, to);
-    const hi = Math.min(Math.max(from, to), lo + 149); // защита от случайного выделения всей главы
+    const hi = Math.min(Math.max(from, to), lo + 149);
     const verses = Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
     const rect = range.getBoundingClientRect();
     setPalette({ verses, x: rect.left + rect.width / 2, y: rect.bottom + 6 });
@@ -182,7 +164,6 @@ export function ChapterReaderClient() {
     }
   }
 
-  // Пункт 4: озвучка по стихам со словами «Стих первый…», а не цифрами.
   function toggleSpeak() {
     if (typeof window === 'undefined' || !('speechSynthesis' in window) || !data) return;
     const synth = window.speechSynthesis;
@@ -191,8 +172,8 @@ export function ChapterReaderClient() {
       setSpeaking(false);
       return;
     }
-    const word = (n: number) => (ttsLang === 'ru-RU' ? ordinalRu(n) : ordinalEn(n));
     const prefix = ttsLang === 'ru-RU' ? 'Стих' : 'Verse';
+    const word = (n: number) => (ttsLang === 'ru-RU' ? ordinalRu(n) : ordinalEn(n));
     data.verses.forEach((v, idx) => {
       const u = new SpeechSynthesisUtterance(`${prefix} ${word(v.verseNumber)}. ${v.text}`);
       u.lang = ttsLang;
@@ -228,92 +209,98 @@ export function ChapterReaderClient() {
     );
 
   const total = data.book.chapterCount;
-  const opts: SegmentOption<string>[] = translations.map((tr) => ({
-    value: tr.code,
-    label: tr.abbreviation || tr.name,
-  }));
-  const activeTranslation = translation ?? '';
 
   return (
     <main className="min-h-screen p-4 md:p-8" style={{ backgroundColor: tokens.background }}>
       <div className="mx-auto w-full max-w-[720px]">
-        <Link href={`/bible/${code}`} className="text-sm" style={{ color: tokens.link }}>
-          {t('backToChapters')}
-        </Link>
-        <h1 className="mb-1 mt-2 text-2xl font-bold" style={{ color: tokens.text }}>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            marginBottom: 12,
+          }}
+        >
+          <Button variant="ghost" size="sm" onClick={() => router.push(`/bible/${code}`)}>
+            {t('backToChapters')}
+          </Button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {chapter > 1 && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => router.push(`/bible/${code}/${chapter - 1}`)}
+              >
+                {t('prev')}
+              </Button>
+            )}
+            {chapter < total && (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => router.push(`/bible/${code}/${chapter + 1}`)}
+              >
+                {t('next')}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        <h1 className="mb-1 text-2xl font-bold" style={{ color: tokens.text }}>
           {bookName(code, lang)} {chapter}
         </h1>
         <p className="mb-4 text-sm" style={{ color: tokens.textSecondary }}>
           {data.translation.name}
         </p>
 
-        {opts.length > 1 && (
-          <div className="mb-4">
-            <SegmentedControl
-              options={opts}
-              value={activeTranslation}
-              onChange={chooseTranslation}
-              ariaLabel={t('translation')}
-            />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 8,
+            marginBottom: 12,
+          }}
+        >
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button
+              variant="secondary"
+              size="icon"
+              style={{ borderRadius: '50%' }}
+              onClick={() => changeSize(-2)}
+              aria-label={t('fontSmaller')}
+            >
+              A−
+            </Button>
+            <Button
+              variant="secondary"
+              size="icon"
+              style={{ borderRadius: '50%' }}
+              onClick={() => changeSize(2)}
+              aria-label={t('fontBigger')}
+            >
+              A+
+            </Button>
           </div>
-        )}
-
-        <div className="mb-3 flex items-center justify-between">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => changeSize(-2)}
-            aria-label={t('fontSmaller')}
-          >
-            A−
-          </Button>
-          <div className="flex gap-2">
-            {chapter > 1 && (
-              <Link
-                href={`/bible/${code}/${chapter - 1}`}
-                className="text-sm"
-                style={{ color: tokens.link }}
-              >
-                {t('prev')}
-              </Link>
-            )}
-            {chapter < total && (
-              <Link
-                href={`/bible/${code}/${chapter + 1}`}
-                className="text-sm"
-                style={{ color: tokens.link }}
-              >
-                {t('next')}
-              </Link>
-            )}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button
+              variant={jwOn ? 'primary' : 'secondary'}
+              size="sm"
+              aria-pressed={jwOn}
+              onClick={toggleJw}
+            >
+              {t('jesusWords')}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={toggleSpeak}
+              disabled={typeof window === 'undefined' || !('speechSynthesis' in window)}
+            >
+              {speaking ? t('stopListen') : t('listen')}
+            </Button>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => changeSize(2)}
-            aria-label={t('fontBigger')}
-          >
-            A+
-          </Button>
-        </div>
-
-        <div className="mb-4 flex flex-wrap items-center gap-2">
-          <Button
-            variant={jwOn ? 'primary' : 'secondary'}
-            size="sm"
-            aria-pressed={jwOn}
-            onClick={() => setJwOn((v) => !v)}
-          >
-            {t('jesusWords')}
-          </Button>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={toggleSpeak}
-            disabled={typeof window === 'undefined' || !('speechSynthesis' in window)}
-          >
-            {speaking ? t('stopListen') : t('listen')}
-          </Button>
         </div>
 
         <article
@@ -326,8 +313,9 @@ export function ChapterReaderClient() {
               key={v.verseNumber}
               data-verse={v.verseNumber}
               onClick={(e) => onVerseClick(e, v.verseNumber)}
-              className="mb-3 cursor-pointer rounded-button px-2 py-1 transition-colors"
+              className="mb-3 cursor-pointer px-2 py-1 transition-colors"
               style={{
+                borderRadius: tokens.radiusButton,
                 backgroundColor: highlights[v.verseNumber]
                   ? highlightBackground(highlights[v.verseNumber])
                   : 'transparent',
@@ -364,6 +352,7 @@ export function ChapterReaderClient() {
             transform: 'translateX(-50%)',
             backgroundColor: tokens.surface,
             border: `1px solid ${tokens.border}`,
+            boxShadow: tokens.shadowMd,
           }}
           role="menu"
           aria-label={t('highlight')}
@@ -375,8 +364,14 @@ export function ChapterReaderClient() {
               title={c.name}
               aria-label={c.name}
               onClick={() => paintVerses(palette.verses, c.hex)}
-              className="h-7 w-7 rounded-full border"
-              style={{ backgroundColor: c.hex, borderColor: tokens.border }}
+              style={{
+                width: 28,
+                height: 28,
+                borderRadius: '50%',
+                backgroundColor: c.hex,
+                border: `1px solid ${tokens.border}`,
+                cursor: 'pointer',
+              }}
             />
           ))}
           <button
@@ -384,8 +379,17 @@ export function ChapterReaderClient() {
             title={t('clearHighlight')}
             aria-label={t('clearHighlight')}
             onClick={() => paintVerses(palette.verses, null)}
-            className="ml-1 h-7 rounded-button px-2 text-xs"
-            style={{ color: tokens.textSecondary, border: `1px solid ${tokens.border}` }}
+            style={{
+              marginLeft: 4,
+              height: 28,
+              padding: '0 8px',
+              borderRadius: tokens.radiusButton,
+              fontSize: 12,
+              color: tokens.textSecondary,
+              border: `1px solid ${tokens.border}`,
+              backgroundColor: 'transparent',
+              cursor: 'pointer',
+            }}
           >
             ✕
           </button>
