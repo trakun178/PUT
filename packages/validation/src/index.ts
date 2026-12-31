@@ -39,3 +39,26 @@ export const loginSchema = z.object({
   password: z.string().min(1),
   sessionType: z.enum(['browser', 'persistent']).default('browser'),
 });
+
+export const updateProfileSchema = z.object({
+  fullName: z.string().trim().min(1).max(80).optional(),
+  country: z.string().trim().max(80).optional(),
+  region: z.string().trim().max(80).optional(),
+  city: z.string().trim().max(80).optional(),
+  phone: z.string().trim().max(30).optional(),
+  birthDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .nullable()
+    .optional(),
+});
+
+export const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(8).max(128),
+});
+
+/** Аватар: data-URI после клиентского сжатия (ADR-034), лимит ~300 КБ. */
+export const avatarSchema = z.object({
+  dataUrl: z.string().startsWith('data:image/').max(400_000),
+});

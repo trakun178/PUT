@@ -1,5 +1,4 @@
 'use client';
-
 import {
   createContext,
   useCallback,
@@ -11,17 +10,26 @@ import {
 } from 'react';
 import {
   api,
+  apiChangePassword,
+  apiConfirmPhoneCode,
   apiLogin,
+  apiMe,
   apiRefresh,
   apiRegister,
+  apiRequestEmailChange,
+  apiRequestEmailVerify,
+  apiRequestPhoneVerify,
+  apiSetAvatar,
+  apiUpdateProfile,
   setAccessToken as setClientToken,
-  type AuthUser,
+  type ProfileInput,
+  type ProfileUser,
 } from './auth-api';
 
 type AuthStatus = 'loading' | 'guest' | 'authed';
 
 interface AuthContextValue {
-  user: AuthUser | null;
+  user: ProfileUser | null;
   accessToken: string | null;
   status: AuthStatus;
   signIn: (email: string, password: string) => Promise<void>;
@@ -32,49 +40,58 @@ interface AuthContextValue {
     locale?: string;
   }) => Promise<void>;
   signOut: () => Promise<void>;
+  updateProfile: (input: ProfileInput) => Promise<void>;
+  uploadAvatar: (dataUrl: string) => Promise<void>;
+  changePassword: (current: string, next: string) => Promise<void>;
+  requestEmailVerify: () => Promise<{ sent: boolean; reason?: string }>;
+  requestEmailChange: (email: string) => Promise<{ sent: boolean; pendingEmail: string }>;
+  requestPhoneVerify: (phone: string) => Promise<{ sent: boolean; devCode?: string }>;
+  confirmPhoneCode: (code: string) => Promise<{ confirmed: boolean }>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
+  const [user, setUser] = useState<ProfileUser | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [status, setStatus] = useState<AuthStatus>('loading');
 
-  // Восстановление сессии через httpOnly refresh-cookie при загрузке (ТЗ §5).
-  useEffect(() => {
-    apiRefresh()
-      .then((payload) => {
-        setUser(payload.user);
-        setAccessToken(payload.accessToken);
-        setStatus('authed');
-      })
-      .catch(() => setStatus('guest'));
-  }, []);
-
-  const signIn = useCallback(async (email: string, password: string) => {
-    const payload = await apiLogin({ email, password });
-    setUser(payload.user);
-    setAccessToken(payload.accessToken);
+  // Вход/восстановление дают узкий user; полный профиль догружаем одним me().
+  const hydrate = useCallback(async (token: string) => {
+    setClientToken(token);
+    setAccessToken(token);
+    const profile = await apiMe();
+    setUser(profile);
     setStatus('authed');
   }, []);
+
+  useEffect(() => {
+    apiRefresh()
+      .then((payload) => hydrate(payload.accessToken))
+      .catch(() => setStatus('guest'));
+  }, [hydrate]);
+
+  const signIn = useCallback(
+    async (email: string, password: string) => {
+      const payload = await apiLogin({ email, password });
+      await hydrate(payload.accessToken);
+    },
+    [hydrate],
+  );
 
   const signUp = useCallback(
     async (input: { email: string; password: string; displayName?: string; locale?: string }) => {
       const payload = await apiRegister(input);
-      setUser(payload.user);
-      setAccessToken(payload.accessToken);
-      setStatus('authed');
+      await hydrate(payload.accessToken);
     },
-    [],
+    [hydrate],
   );
 
   const signOut = useCallback(async () => {
     try {
       await api.post('/auth/logout', {});
     } catch {
-      // Сервер мог уже отозвать сессию (истёк токен, сеть) — выход всё равно завершаем:
-      // локальное состояние очищается, refresh-cookie протухает сам (ТЗ §5).
+      // Сервер мог уже отозвать сессию — выход всё равно завершаем локально (ТЗ §5).
     } finally {
       setClientToken(null);
       setUser(null);
@@ -83,9 +100,73 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const updateProfile = useCallback(async (input: ProfileInput) => {
+    setUser(await apiUpdateProfile(input));
+  }, []);
+
+  const uploadAvatar = useCallback(async (dataUrl: string) => {
+    setUser(await apiSetAvatar(dataUrl));
+  }, []);
+
+  const changePassword = useCallback(async (current: string, next: string) => {
+    await apiChangePassword(current, next);
+  }, []);
+
+  const requestEmailVerify = useCallback(async () => {
+    const r = await apiRequestEmailVerify();
+    setUser(await apiMe());
+    return r;
+  }, []);
+
+  const requestEmailChange = useCallback(async (email: string) => {
+    const r = await apiRequestEmailChange(email);
+    setUser(await apiMe());
+    return r;
+  }, []);
+
+  const requestPhoneVerify = useCallback(async (phone: string) => {
+    const r = await apiRequestPhoneVerify(phone);
+    setUser(await apiMe());
+    return r;
+  }, []);
+
+  const confirmPhoneCode = useCallback(async (code: string) => {
+    const r = await apiConfirmPhoneCode(code);
+    setUser(await apiMe());
+    return r;
+  }, []);
+
   const value = useMemo(
-    () => ({ user, accessToken, status, signIn, signUp, signOut }),
-    [user, accessToken, status, signIn, signUp, signOut],
+    () => ({
+      user,
+      accessToken,
+      status,
+      signIn,
+      signUp,
+      signOut,
+      updateProfile,
+      uploadAvatar,
+      changePassword,
+      requestEmailVerify,
+      requestEmailChange,
+      requestPhoneVerify,
+      confirmPhoneCode,
+    }),
+    [
+      user,
+      accessToken,
+      status,
+      signIn,
+      signUp,
+      signOut,
+      updateProfile,
+      uploadAvatar,
+      changePassword,
+      requestEmailVerify,
+      requestEmailChange,
+      requestPhoneVerify,
+      confirmPhoneCode,
+    ],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

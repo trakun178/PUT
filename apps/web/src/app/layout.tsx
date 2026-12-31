@@ -7,6 +7,7 @@ import { AuthProvider } from '@/lib/auth-context';
 import { AppHeader } from '@/components/AppHeader';
 import { AppFooter } from '@/components/AppFooter';
 import { AppBottomNav } from '@/components/AppBottomNav';
+import { BirthdayBanner } from '@/components/BirthdayBanner';
 
 const inter = Inter({ subsets: ['latin', 'cyrillic'] });
 
@@ -24,6 +25,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <AuthProvider>
               <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
                 <AppHeader />
+                <BirthdayBanner />
                 <div style={{ flex: 1 }} className="pb-16 md:pb-0">
                   {children}
                 </div>

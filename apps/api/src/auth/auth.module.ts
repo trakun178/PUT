@@ -7,6 +7,7 @@ import { PasswordService } from './password.service.js';
 import { TokenService } from './token.service.js';
 import { LocalStrategy } from './strategies/local.strategy.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
+import { NotifierService } from './notifier.service.js';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { JwtStrategy } from './strategies/jwt.strategy.js';
     AuthService,
     PasswordService,
     TokenService,
+    NotifierService,
     LocalStrategy,
     JwtStrategy,
   ],

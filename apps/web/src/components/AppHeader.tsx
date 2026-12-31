@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Button, useTheme } from '@put/ui';
 import { useAuth } from '@/lib/auth-context';
 import { fetchTranslations, type TranslationInfo } from '@/lib/bible-api';
+import { formatShortName, initialOf } from '@/lib/auth-api';
 import {
   initJwFromStorage,
   initTranslationFromStorage,
@@ -15,29 +16,24 @@ import {
   subscribeTranslation,
 } from '@/lib/translation-store';
 
-function shortName(displayName: string | null, email: string | null): string {
-  const src = (displayName ?? '').trim();
-  if (src) {
-    const parts = src.split(/\s+/);
-    if (parts.length >= 2) return `${parts[0]} ${parts[1].charAt(0).toUpperCase()}.`;
-    return parts[0];
-  }
-  if (email) return email.split('@')[0];
-  return '—';
-}
-
 export function AppHeader() {
-  const { t } = useTranslation('common');
+  const { t, i18n } = useTranslation('common');
   const { tokens } = useTheme();
   const { user, status } = useAuth();
   const pathname = usePathname();
+  const lang: 'ru' | 'en' = i18n.language === 'en' ? 'en' : 'ru';
   const inBible = (pathname ?? '').startsWith('/bible') || (pathname ?? '').startsWith('/books');
   const [translations, setTranslations] = useState<TranslationInfo[]>([]);
   const [current, setCurrent] = useState<string | null>(() => initTranslationFromStorage());
   const [jwOn, setJwOn] = useState<boolean>(() => initJwFromStorage());
   const [open, setOpen] = useState(false);
-  const name = status === 'authed' && user ? shortName(user.displayName, user.email) : null;
-  const initial = (name ?? 'Г').charAt(0).toUpperCase();
+
+  const src =
+    status === 'authed' && user
+      ? (user.fullName ?? user.displayName ?? user.email ?? '').trim()
+      : '';
+  const name = src ? formatShortName(src, lang) : null;
+  const initial = src ? initialOf(src, lang) : 'Г';
 
   useEffect(() => subscribeTranslation(setCurrent), []);
   useEffect(() => subscribeJw(setJwOn), []);
@@ -86,7 +82,6 @@ export function AppHeader() {
           {t('appName')}
         </Link>
         <nav style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          {/* На мобильной ссылки живут в нижнем меню — в шапке только логотип и «Переводы» */}
           <div className="hidden md:flex" style={{ alignItems: 'center', gap: 16 }}>
             <Link href="/bible" style={link}>
               {t('readBible')}
@@ -104,25 +99,40 @@ export function AppHeader() {
               href="/account"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 8, ...link }}
             >
-              {name ? (
+              {status === 'authed' && user ? (
                 <>
-                  <span
-                    aria-hidden
-                    style={{
-                      width: 28,
-                      height: 28,
-                      borderRadius: '50%',
-                      backgroundColor: tokens.primary,
-                      color: tokens.primaryText,
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      fontSize: 13,
-                      fontWeight: 600,
-                    }}
-                  >
-                    {initial}
-                  </span>
+                  {user.avatarUrl ? (
+                    <img
+                      src={user.avatarUrl}
+                      alt=""
+                      aria-hidden
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: '50%',
+                        objectFit: 'cover',
+                        border: `1px solid ${tokens.border}`,
+                      }}
+                    />
+                  ) : (
+                    <span
+                      aria-hidden
+                      style={{
+                        width: 28,
+                        height: 28,
+                        borderRadius: '50%',
+                        backgroundColor: tokens.primary,
+                        color: tokens.primaryText,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        fontSize: 13,
+                        fontWeight: 600,
+                      }}
+                    >
+                      {initial}
+                    </span>
+                  )}
                   <span>{name}</span>
                 </>
               ) : (

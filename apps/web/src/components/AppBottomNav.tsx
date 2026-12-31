@@ -4,29 +4,22 @@ import { usePathname } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '@put/ui';
 import { useAuth } from '@/lib/auth-context';
+import { formatShortName, initialOf } from '@/lib/auth-api';
 
-/**
- * Мобильная навигация вместо подвала (договорённость с владельцем):
- * Дом, Библия, Планы, Поиск, Аватар/Войти. На десктопе скрыта.
- */
+/** Мобильная навигация вместо подвала: Дом, Библия, Планы, Поиск, Аватар. */
 export function AppBottomNav() {
-  const { t } = useTranslation(['common', 'profile']);
+  const { t, i18n } = useTranslation(['common', 'profile']);
   const { tokens } = useTheme();
   const { user, status } = useAuth();
   const pathname = usePathname() ?? '';
+  const lang: 'ru' | 'en' = i18n.language === 'en' ? 'en' : 'ru';
 
-  // Короткая подпись вклада: «Дмитрий Т.» или префикс email — не расползается.
-  const tabName = (() => {
-    if (status !== 'authed' || !user) return null;
-    const src = (user.displayName ?? '').trim();
-    if (src) {
-      const p = src.split(/\s+/);
-      return p.length >= 2 ? `${p[0]} ${p[1].charAt(0).toUpperCase()}.` : p[0];
-    }
-    if (user.email) return user.email.split('@')[0];
-    return null;
-  })();
-  const initial = (tabName ?? 'Г').charAt(0).toUpperCase();
+  const src =
+    status === 'authed' && user
+      ? (user.fullName ?? user.displayName ?? user.email ?? '').trim()
+      : '';
+  const tabName = src ? formatShortName(src, lang) : null;
+  const initial = src ? initialOf(src, lang) : 'Г';
 
   const itemStyle = (active: boolean) =>
     ({
@@ -42,7 +35,6 @@ export function AppBottomNav() {
       fontSize: 11,
       fontWeight: active ? 700 : 500,
     }) as const;
-
   const labelStyle = {
     maxWidth: 72,
     overflow: 'hidden',
@@ -112,23 +104,32 @@ export function AppBottomNav() {
           aria-current={pathname.startsWith('/account') ? 'page' : undefined}
         >
           {status === 'authed' ? (
-            <span
-              aria-hidden
-              style={{
-                width: 22,
-                height: 22,
-                borderRadius: '50%',
-                backgroundColor: tokens.primary,
-                color: tokens.primaryText,
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                fontSize: 11,
-                fontWeight: 700,
-              }}
-            >
-              {initial}
-            </span>
+            user?.avatarUrl ? (
+              <img
+                src={user.avatarUrl}
+                alt=""
+                aria-hidden
+                style={{ width: 22, height: 22, borderRadius: '50%', objectFit: 'cover' }}
+              />
+            ) : (
+              <span
+                aria-hidden
+                style={{
+                  width: 22,
+                  height: 22,
+                  borderRadius: '50%',
+                  backgroundColor: tokens.primary,
+                  color: tokens.primaryText,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 11,
+                  fontWeight: 700,
+                }}
+              >
+                {initial}
+              </span>
+            )
           ) : (
             <span aria-hidden style={{ fontSize: 20, lineHeight: 1 }}>
               👤
