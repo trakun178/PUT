@@ -8,7 +8,9 @@ import * as crypto from 'node:crypto';
 import {
   avatarSchema,
   changePasswordSchema,
+  coverSchema,
   updateProfileSchema,
+  photoSchema,
 } from '@put/validation';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { PasswordService } from './password.service.js';
@@ -28,22 +30,30 @@ export interface AuthResult {
   tokens: IssuedTokens;
 }
 
-/** Полный профиль: данные аккаунта, гео, аватар, стрик, верификация, настройки. */
+/** Полный профиль: аккаунт, разбитое ФИО, гео, статус, аватар, стрик, верификация. */
 export interface ProfileDto extends AuthUserDto {
-  status: string;
+  status: string; // статус аккаунта (active/…)
   avatarUrl: string | null;
-  fullName: string | null;
+  coverUrl: string | null;
+  lastName: string | null;
+  firstName: string | null;
+  middleName: string | null;
+  fullName: string | null; // собрано из трёх для совместимости
+  statusText: string | null;
+  isVerified: boolean;
   country: string | null;
   region: string | null;
   city: string | null;
   phone: string | null;
-  birthDate: string | null; // YYYY-MM-DD, приватное поле
+  birthDate: string | null; // YYYY-MM-DD
   emailVerified: boolean;
   phoneVerified: boolean;
   streakCurrent: number;
   streakLongest: number;
   createdAt: string;
   settings: unknown;
+  church: { id: string; name: string; city: string } | null;
+  churchCustom: string | null;
 }
 
 type StreakUser = {
@@ -66,12 +76,11 @@ export class AuthService {
     const existing = await this.prisma.user.findUnique({
       where: { email: dto.email.toLowerCase() },
     });
-    if (existing) {
+    if (existing)
       throw new ConflictException({
         code: 'email_taken',
         message: 'Email already registered',
       });
-    }
     const passwordHash = await this.passwords.hash(dto.password);
     const user = await this.prisma.user.create({
       data: {
@@ -111,12 +120,11 @@ export class AuthService {
       });
     }
     const ok = await this.passwords.verify(user.passwordHash, dto.password);
-    if (!ok) {
+    if (!ok)
       throw new UnauthorizedException({
         code: 'invalid_credentials',
         message: 'Invalid email or password',
       });
-    }
     await this.touchStreak(user);
     const issued = await this.tokens.issueRefreshToken(user.id, 'login');
     return {
@@ -134,21 +142,19 @@ export class AuthService {
 
   async refresh(refreshToken: string): Promise<AuthResult> {
     const validated = await this.tokens.validateRefreshToken(refreshToken);
-    if (!validated) {
+    if (!validated)
       throw new UnauthorizedException({
         code: 'invalid_refresh_token',
         message: 'Refresh token is invalid or expired',
       });
-    }
     const user = await this.prisma.user.findUnique({
       where: { id: validated.userId },
     });
-    if (!user || user.status !== 'active') {
+    if (!user || user.status !== 'active')
       throw new UnauthorizedException({
         code: 'user_inactive',
         message: 'Account is not active',
       });
-    }
     await this.touchStreak(user);
     const rotated = await this.tokens.rotateRefreshToken(refreshToken, user.id);
     return {
@@ -173,7 +179,7 @@ export class AuthService {
   async me(userId: string): Promise<ProfileDto> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      include: { settings: true },
+      include: { settings: true, church: true },
     });
     if (!user)
       throw new BadRequestException({
@@ -184,23 +190,58 @@ export class AuthService {
     return this.toProfile({ ...user, ...touched });
   }
 
+  /** Частичное обновление профиля; пустая строка = очистить необязательное поле. */
   async updateProfile(userId: string, body: unknown): Promise<ProfileDto> {
     const dto = updateProfileSchema.parse(body);
-    const data: Record<string, unknown> = { ...dto };
-    for (const key of [
-      'fullName',
-      'country',
-      'region',
-      'city',
-      'phone',
-    ] as const) {
-      if (data[key] === '') data[key] = null;
-    }
+    const clean = (v: string | undefined) =>
+      v === '' ? null : (v ?? undefined);
+    const data: Record<string, unknown> = {
+      lastName: dto.lastName.trim(),
+      firstName: dto.firstName.trim(),
+      middleName: clean(dto.middleName),
+      statusText: clean(dto.statusText),
+      country: clean(dto.country),
+      region: clean(dto.region),
+      city: clean(dto.city),
+      phone: clean(dto.phone),
+    };
     if ('birthDate' in data) {
       data.birthDate = dto.birthDate
         ? new Date(`${dto.birthDate}T00:00:00.000Z`)
         : null;
     }
+    if ('churchId' in dto) {
+      if (dto.churchId === null || dto.churchId === undefined) {
+        data.churchId = null;
+      } else {
+        const church = await this.prisma.church.findFirst({
+          where: { id: dto.churchId, status: 'approved' },
+        });
+        if (!church) {
+          throw new BadRequestException({
+            code: 'church_not_found',
+            message: 'Church not found',
+          });
+        }
+        data.churchId = church.id;
+      }
+    }
+    if ('churchCustom' in dto) {
+      data.churchCustom =
+        dto.churchCustom && dto.churchCustom.trim()
+          ? dto.churchCustom.trim()
+          : null;
+    }
+    // Верифицированная церковь из каталога приоритетнее ручной записи.
+    if (data.churchId) data.churchCustom = null;
+    // Собираем fullName в конвенции «Фамилия Имя Отчество» для совместимости (шапка/таб парсят его).
+    data.fullName = [
+      dto.lastName.trim(),
+      dto.firstName.trim(),
+      (dto.middleName ?? '').trim(),
+    ]
+      .filter(Boolean)
+      .join(' ');
     await this.prisma.user.update({ where: { id: userId }, data });
     return this.me(userId);
   }
@@ -217,12 +258,11 @@ export class AuthService {
       user.passwordHash!,
       dto.currentPassword,
     );
-    if (!ok) {
+    if (!ok)
       throw new BadRequestException({
         code: 'invalid_current_password',
         message: 'Current password is incorrect',
       });
-    }
     const passwordHash = await this.passwords.hash(dto.newPassword);
     await this.prisma.user.update({
       where: { id: userId },
@@ -231,6 +271,7 @@ export class AuthService {
     return { changed: true };
   }
 
+  /** Аватар data-URI после клиентского сжатия (ADR-034). */
   async setAvatar(userId: string, body: unknown): Promise<ProfileDto> {
     const dto = avatarSchema.parse(body);
     await this.prisma.user.update({
@@ -238,6 +279,70 @@ export class AuthService {
       data: { avatarUrl: dto.dataUrl },
     });
     return this.me(userId);
+  }
+
+  /** Обложка профиля data-URI (ADR-034): сохраняется в users.cover_url. */
+  async setCover(userId: string, body: unknown): Promise<ProfileDto> {
+    const dto = coverSchema.parse(body);
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { coverUrl: dto.dataUrl },
+    });
+    return this.me(userId);
+  }
+
+  /** Фото альбома/истории: data-URI; истории живут 24 часа (ADR-034/036). */
+  async addPhoto(userId: string, body: unknown) {
+    const dto = photoSchema.parse(body);
+    const expiresAt =
+      dto.kind === 'story' ? new Date(Date.now() + 24 * 3600 * 1000) : null;
+    const photo = await this.prisma.userPhoto.create({
+      data: {
+        userId,
+        kind: dto.kind,
+        url: dto.dataUrl,
+        caption: dto.caption ?? null,
+        expiresAt,
+      },
+    });
+    return this.toPhotoDto(photo);
+  }
+
+  async listPhotos(userId: string) {
+    const rows = await this.prisma.userPhoto.findMany({
+      where: {
+        userId,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map((r) => this.toPhotoDto(r));
+  }
+
+  async deletePhoto(
+    userId: string,
+    photoId: string,
+  ): Promise<{ deleted: true }> {
+    await this.prisma.userPhoto.deleteMany({ where: { id: photoId, userId } });
+    return { deleted: true };
+  }
+
+  private toPhotoDto(p: {
+    id: string;
+    kind: string;
+    url: string;
+    caption: string | null;
+    expiresAt: Date | null;
+    createdAt: Date;
+  }) {
+    return {
+      id: p.id,
+      kind: p.kind as 'album' | 'story',
+      url: p.url,
+      caption: p.caption,
+      expiresAt: p.expiresAt ? p.expiresAt.toISOString() : null,
+      createdAt: p.createdAt.toISOString(),
+    };
   }
 
   // ---------- Подтверждение email / телефона (ADR-035) ----------
@@ -253,7 +358,6 @@ export class AuthService {
     return new Date(Date.now() + 15 * 60 * 1000);
   }
 
-  /** Первичное подтверждение текущего email ссылкой. */
   async requestEmailVerify(userId: string) {
     const user = await this.prisma.user.findUniqueOrThrow({
       where: { id: userId },
@@ -280,7 +384,6 @@ export class AuthService {
     return { sent: true, channel: 'email' };
   }
 
-  /** Смена email: письмо со ссылкой на НОВЫЙ адрес; старый жив до подтверждения. */
   async requestEmailChange(userId: string, newEmail: string) {
     const email = newEmail.toLowerCase().trim();
     const taken = await this.prisma.user.findUnique({ where: { email } });
@@ -311,7 +414,6 @@ export class AuthService {
     return { sent: true, pendingEmail: email };
   }
 
-  /** Обработка клика по ссылке /verify-email?token= (публичный маршрут). */
   async confirmEmailToken(raw: string) {
     const hash = crypto.createHash('sha256').update(raw).digest('hex');
     const token = await this.prisma.verificationToken.findUnique({
@@ -341,7 +443,6 @@ export class AuthService {
     return { confirmed: true, purpose: token.purpose };
   }
 
-  /** Подтверждение телефона кодом. На MVP код уходит в лог (dev). */
   async requestPhoneVerify(userId: string, phone: string) {
     const code = this.makeCode();
     await this.prisma.verificationToken.deleteMany({
@@ -395,8 +496,10 @@ export class AuthService {
     if (lastKey === todayKey) return user;
     const yesterday = new Date();
     yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-    const yesterdayKey = yesterday.toISOString().slice(0, 10);
-    const streakCurrent = lastKey === yesterdayKey ? user.streakCurrent + 1 : 1;
+    const streakCurrent =
+      lastKey === yesterday.toISOString().slice(0, 10)
+        ? user.streakCurrent + 1
+        : 1;
     const streakLongest = Math.max(user.streakLongest, streakCurrent);
     return this.prisma.user.update({
       where: { id: user.id },
@@ -435,7 +538,13 @@ export class AuthService {
     preferredLocale: string;
     status: string;
     avatarUrl: string | null;
+    coverUrl: string | null;
+    lastName: string | null;
+    firstName: string | null;
+    middleName: string | null;
     fullName: string | null;
+    statusText: string | null;
+    isVerified: boolean;
     country: string | null;
     region: string | null;
     city: string | null;
@@ -447,6 +556,8 @@ export class AuthService {
     streakLongest: number;
     createdAt: Date;
     settings: unknown;
+    church: { id: string; name: string; city: string } | null;
+    churchCustom: string | null;
   }): ProfileDto {
     return {
       id: user.id,
@@ -455,7 +566,13 @@ export class AuthService {
       preferredLocale: user.preferredLocale,
       status: user.status,
       avatarUrl: user.avatarUrl,
+      coverUrl: user.coverUrl,
+      lastName: user.lastName,
+      firstName: user.firstName,
+      middleName: user.middleName,
       fullName: user.fullName,
+      statusText: user.statusText,
+      isVerified: user.isVerified,
       country: user.country,
       region: user.region,
       city: user.city,
@@ -469,6 +586,10 @@ export class AuthService {
       streakLongest: user.streakLongest,
       createdAt: user.createdAt.toISOString(),
       settings: user.settings,
+      church: user.church
+        ? { id: user.church.id, name: user.church.name, city: user.church.city }
+        : null,
+      churchCustom: user.churchCustom,
     };
   }
 }

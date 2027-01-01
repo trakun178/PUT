@@ -101,12 +101,10 @@ export class AuthController {
     })();
     const token = fromCookie ?? fromBody;
     if (!token) {
-      return res
-        .status(401)
-        .json({
-          code: 'missing_refresh_token',
-          message: 'No refresh token provided',
-        });
+      return res.status(401).json({
+        code: 'missing_refresh_token',
+        message: 'No refresh token provided',
+      });
     }
     const sessionType: SessionType =
       (req.body as { sessionType?: SessionType } | undefined)?.sessionType ??
@@ -164,6 +162,36 @@ export class AuthController {
   })
   setAvatar(@Req() req: Request, @Body() body: unknown): Promise<ProfileDto> {
     return this.authService.setAvatar(this.userId(req), body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('me/cover')
+  @ApiOperation({
+    summary: 'Установить обложку профиля (data-URI после клиентского сжатия)',
+  })
+  setCover(@Req() req: Request, @Body() body: unknown): Promise<ProfileDto> {
+    return this.authService.setCover(this.userId(req), body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('me/photos')
+  @ApiOperation({ summary: 'Добавить фото в альбом или историю (data-URI)' })
+  addPhoto(@Req() req: Request, @Body() body: unknown) {
+    return this.authService.addPhoto(this.userId(req), body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me/photos')
+  @ApiOperation({ summary: 'Фото пользователя: альбом и активные истории' })
+  listPhotos(@Req() req: Request) {
+    return this.authService.listPhotos(this.userId(req));
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('me/photos/delete')
+  @ApiOperation({ summary: 'Удалить своё фото' })
+  deletePhoto(@Req() req: Request, @Body() body: { id: string }) {
+    return this.authService.deletePhoto(this.userId(req), body.id);
   }
 
   @UseGuards(JwtAuthGuard)

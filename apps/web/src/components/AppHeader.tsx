@@ -1,12 +1,13 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { Button, useTheme } from '@put/ui';
 import { useAuth } from '@/lib/auth-context';
 import { fetchTranslations, type TranslationInfo } from '@/lib/bible-api';
 import { formatShortName, initialOf } from '@/lib/auth-api';
+import { SECTION_ICONS } from '@/components/icons';
 import {
   initJwFromStorage,
   initTranslationFromStorage,
@@ -19,14 +20,18 @@ import {
 export function AppHeader() {
   const { t, i18n } = useTranslation('common');
   const { tokens } = useTheme();
-  const { user, status } = useAuth();
+  const { user, status, signOut } = useAuth();
+  const router = useRouter();
   const pathname = usePathname();
   const lang: 'ru' | 'en' = i18n.language === 'en' ? 'en' : 'ru';
   const inBible = (pathname ?? '').startsWith('/bible') || (pathname ?? '').startsWith('/books');
   const [translations, setTranslations] = useState<TranslationInfo[]>([]);
   const [current, setCurrent] = useState<string | null>(() => initTranslationFromStorage());
   const [jwOn, setJwOn] = useState<boolean>(() => initJwFromStorage());
-  const [open, setOpen] = useState(false);
+  const [openTr, setOpenTr] = useState(false);
+  const [openMenu, setOpenMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const trRef = useRef<HTMLDivElement | null>(null);
 
   const src =
     status === 'authed' && user
@@ -44,13 +49,42 @@ export function AppHeader() {
         .catch(() => {});
   }, [inBible]);
   useEffect(() => {
-    if (!open) return;
-    const close = () => setOpen(false);
+    const close = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpenMenu(false);
+      if (trRef.current && !trRef.current.contains(e.target as Node)) setOpenTr(false);
+    };
     window.addEventListener('mousedown', close);
     return () => window.removeEventListener('mousedown', close);
-  }, [open]);
+  }, []);
 
   const link = { color: tokens.link, textDecoration: 'none', fontSize: 14 } as const;
+  const menuItem = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: 10,
+    padding: '9px 10px',
+    borderRadius: tokens.radiusButton,
+    fontSize: 14,
+    color: tokens.text,
+    backgroundColor: 'transparent',
+    border: 'none',
+    cursor: 'pointer',
+    textDecoration: 'none',
+    width: '100%',
+    textAlign: 'left',
+  } as const;
+  const IcoProfile = SECTION_ICONS.profile;
+  const IcoSettings = SECTION_ICONS.settings;
+  const IcoBook = SECTION_ICONS.bible;
+  const IcoSearch = SECTION_ICONS.search;
+  const IcoChurch = SECTION_ICONS.churches;
+  const IcoDonate = SECTION_ICONS.donate;
+  const IcoLogout = SECTION_ICONS.logout;
+
+  function go(href: string) {
+    setOpenMenu(false);
+    router.push(href);
+  }
 
   return (
     <header
@@ -65,13 +99,12 @@ export function AppHeader() {
     >
       <div
         style={{
-          margin: '0 auto',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 12,
           minHeight: 56,
-          maxWidth: 960,
+          width: '100%',
           padding: '8px 16px',
         }}
       >
@@ -81,76 +114,18 @@ export function AppHeader() {
         >
           {t('appName')}
         </Link>
-        <nav style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
-          <div className="hidden md:flex" style={{ alignItems: 'center', gap: 16 }}>
-            <Link href="/bible" style={link}>
-              {t('readBible')}
-            </Link>
-            <Link href="/search" style={link}>
-              {t('search')}
-            </Link>
-            <Link href="/churches" style={link}>
-              {t('churches')}
-            </Link>
-            <Link href="/donate" style={link}>
-              {t('donate')}
-            </Link>
-            <Link
-              href="/account"
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 8, ...link }}
-            >
-              {status === 'authed' && user ? (
-                <>
-                  {user.avatarUrl ? (
-                    <img
-                      src={user.avatarUrl}
-                      alt=""
-                      aria-hidden
-                      style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: '50%',
-                        objectFit: 'cover',
-                        border: `1px solid ${tokens.border}`,
-                      }}
-                    />
-                  ) : (
-                    <span
-                      aria-hidden
-                      style={{
-                        width: 28,
-                        height: 28,
-                        borderRadius: '50%',
-                        backgroundColor: tokens.primary,
-                        color: tokens.primaryText,
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: 13,
-                        fontWeight: 600,
-                      }}
-                    >
-                      {initial}
-                    </span>
-                  )}
-                  <span>{name}</span>
-                </>
-              ) : (
-                <span>{t('footerAccount')}</span>
-              )}
-            </Link>
-          </div>
+        <nav style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           {inBible && (
-            <div style={{ position: 'relative' }} onMouseDown={(e) => e.stopPropagation()}>
+            <div ref={trRef} style={{ position: 'relative' }}>
               <Button
                 variant="secondary"
                 size="sm"
-                aria-expanded={open}
-                onClick={() => setOpen((v) => !v)}
+                aria-expanded={openTr}
+                onClick={() => setOpenTr((v) => !v)}
               >
                 {t('translationsLabel')}
               </Button>
-              {open && (
+              {openTr && (
                 <div
                   style={{
                     position: 'absolute',
@@ -176,7 +151,7 @@ export function AppHeader() {
                       style={{ justifyContent: 'space-between' }}
                       onClick={() => {
                         setTranslation(tr.code);
-                        setOpen(false);
+                        setOpenTr(false);
                       }}
                     >
                       <span>{tr.name}</span>
@@ -198,6 +173,189 @@ export function AppHeader() {
               )}
             </div>
           )}
+
+          {/* Аватар: всё меню приложения (разделы, донат, выход) */}
+          <div ref={menuRef} style={{ position: 'relative' }}>
+            <button
+              type="button"
+              onClick={() => setOpenMenu((v) => !v)}
+              aria-expanded={openMenu}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 8,
+                background: 'transparent',
+                border: 'none',
+                cursor: 'pointer',
+                color: tokens.link,
+                fontSize: 14,
+              }}
+            >
+              {status === 'authed' && user ? (
+                user.avatarUrl ? (
+                  <img
+                    src={user.avatarUrl}
+                    alt=""
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: '50%',
+                      objectFit: 'cover',
+                      border: `1px solid ${tokens.border}`,
+                    }}
+                  />
+                ) : (
+                  <span
+                    aria-hidden
+                    style={{
+                      width: 30,
+                      height: 30,
+                      borderRadius: '50%',
+                      backgroundColor: tokens.primary,
+                      color: tokens.primaryText,
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      fontSize: 13,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {initial}
+                  </span>
+                )
+              ) : (
+                <span
+                  aria-hidden
+                  style={{
+                    width: 30,
+                    height: 30,
+                    borderRadius: '50%',
+                    backgroundColor: tokens.background,
+                    border: `1px solid ${tokens.border}`,
+                    color: tokens.textSecondary,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <IcoProfile width={18} height={18} />
+                </span>
+              )}
+              <span className="hidden md:inline">{name ?? t('footerAccount')}</span>
+            </button>
+
+            {openMenu && (
+              <div
+                style={{
+                  position: 'absolute',
+                  right: 0,
+                  top: 'calc(100% + 8px)',
+                  zIndex: 50,
+                  minWidth: 250,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: 2,
+                  padding: 8,
+                  borderRadius: tokens.radiusCard,
+                  backgroundColor: tokens.surface,
+                  border: `1px solid ${tokens.border}`,
+                  boxShadow: tokens.shadowMd,
+                }}
+              >
+                {status === 'authed' && user && (
+                  <div
+                    style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px' }}
+                  >
+                    {user.avatarUrl ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt=""
+                        style={{ width: 40, height: 40, borderRadius: '50%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <span
+                        aria-hidden
+                        style={{
+                          width: 40,
+                          height: 40,
+                          borderRadius: '50%',
+                          backgroundColor: tokens.primary,
+                          color: tokens.primaryText,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {initial}
+                      </span>
+                    )}
+                    <div>
+                      <p style={{ fontWeight: 600, color: tokens.text, fontSize: 14 }}>{name}</p>
+                      <p style={{ color: tokens.textSecondary, fontSize: 12 }}>{user.email}</p>
+                    </div>
+                  </div>
+                )}
+                <div style={{ height: 1, backgroundColor: tokens.border, margin: '4px 0' }} />
+                {status === 'authed' ? (
+                  <>
+                    <button type="button" style={menuItem} onClick={() => go('/account')}>
+                      <IcoProfile width={18} height={18} />
+                      {t('menuProfile')}
+                    </button>
+                    <button type="button" style={menuItem} onClick={() => go('/account/settings')}>
+                      <IcoSettings width={18} height={18} />
+                      {t('menuSettings')}
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button type="button" style={menuItem} onClick={() => go('/signin')}>
+                      <IcoProfile width={18} height={18} />
+                      {t('menuSignIn')}
+                    </button>
+                    <button type="button" style={menuItem} onClick={() => go('/signup')}>
+                      <IcoProfile width={18} height={18} />
+                      {t('menuRegister')}
+                    </button>
+                  </>
+                )}
+                <div style={{ height: 1, backgroundColor: tokens.border, margin: '4px 0' }} />
+                <button type="button" style={menuItem} onClick={() => go('/bible')}>
+                  <IcoBook width={18} height={18} />
+                  {t('readBible')}
+                </button>
+                <button type="button" style={menuItem} onClick={() => go('/search')}>
+                  <IcoSearch width={18} height={18} />
+                  {t('search')}
+                </button>
+                <button type="button" style={menuItem} onClick={() => go('/churches')}>
+                  <IcoChurch width={18} height={18} />
+                  {t('churches')}
+                </button>
+                <button type="button" style={menuItem} onClick={() => go('/donate')}>
+                  <IcoDonate width={18} height={18} />
+                  {t('donate')}
+                </button>
+                {status === 'authed' && (
+                  <>
+                    <div style={{ height: 1, backgroundColor: tokens.border, margin: '4px 0' }} />
+                    <button
+                      type="button"
+                      style={{ ...menuItem, color: tokens.danger }}
+                      onClick={() => {
+                        setOpenMenu(false);
+                        void signOut();
+                      }}
+                    >
+                      <IcoLogout width={18} height={18} />
+                      {t('menuLogout')}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
         </nav>
       </div>
     </header>

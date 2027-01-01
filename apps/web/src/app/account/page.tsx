@@ -1,36 +1,41 @@
 'use client';
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
-import { Button, Card, SegmentedControl, useTheme, type SegmentOption } from '@put/ui';
-import { changeLanguage, SUPPORTED_LOCALES, type SupportedLocale } from '@put/i18n';
-import type { ThemeSetting } from '@put/design-tokens';
+import { Button, Card, useTheme } from '@put/ui';
 import { useAuth } from '@/lib/auth-context';
-import { compressAvatar, type ProfileUser } from '@/lib/auth-api';
+import {
+  apiAddPhoto,
+  apiDeletePhoto,
+  apiListPhotos,
+  compressCover,
+  compressPhoto,
+  type ProfileUser,
+  type UserPhotoDto,
+} from '@/lib/auth-api';
+import {
+  apiArchivePost,
+  apiCreatePost,
+  apiDeletePost,
+  apiListPosts,
+  type PostDto,
+  type PostScope,
+} from '@/lib/posts-api';
+import { ProfileNav } from '@/components/ProfileNav';
+import { IconPin, IconInfo } from '@/components/icons';
 
-const field: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  gap: 4,
-  fontSize: 12,
-  color: 'inherit',
-};
-const control = (bg: string, fg: string, border: string, radius: number): CSSProperties => ({
-  height: 44,
-  padding: '0 12px',
-  backgroundColor: bg,
-  color: fg,
-  border: `1px solid ${border}`,
-  borderRadius: radius,
-  fontSize: 14,
-});
 const pill = (fg: string, bg: string, bd: string): CSSProperties => ({
-  ...control(bg, fg, bd, 999),
   height: 32,
   padding: '0 12px',
   display: 'inline-flex',
   alignItems: 'center',
+  borderRadius: 999,
+  backgroundColor: bg,
+  border: `1px solid ${bd}`,
+  color: fg,
+  fontSize: 13,
 });
 
 function accountAge(days: number, t: (k: string, o?: Record<string, unknown>) => string): string {
@@ -39,47 +44,250 @@ function accountAge(days: number, t: (k: string, o?: Record<string, unknown>) =>
   return t('profile:ageYears', { count: Math.floor(days / 365) });
 }
 function initialsOf(u: ProfileUser): string {
-  const src = (u.fullName ?? u.displayName ?? u.email ?? '').trim();
-  const p = src.split(/\s+/).filter(Boolean);
-  if (p.length >= 2) return (p[1].charAt(0) + p[0].charAt(0)).toUpperCase(); // Имя + Фамилия
+  if (u.firstName || u.lastName)
+    return ((u.firstName?.charAt(0) ?? '') + (u.lastName?.charAt(0) ?? '')).toUpperCase() || 'Г';
+  const p = (u.fullName ?? u.displayName ?? u.email ?? '').trim().split(/\s+/).filter(Boolean);
+  if (p.length >= 2) return (p[1].charAt(0) + p[0].charAt(0)).toUpperCase();
   return (p[0]?.charAt(0) ?? 'Г').toUpperCase();
 }
 
-/** Обложка: сжатие по ширине с сохранением пропорций (локальный preview, ADR-035). */
-function compressCover(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    if (!file.type.startsWith('image/')) return reject(new Error('not_image'));
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
+type Tab = 'photos' | 'moments' | 'achieve';
+
+export default function AccountPage() {
+  const router = useRouter();
+  const { t, i18n } = useTranslation(['profile', 'common']);
+  const { tokens } = useTheme();
+  const { user, status, uploadAvatar, uploadCover } = useAuth();
+  const lang: 'ru' | 'en' = i18n.language === 'en' ? 'en' : 'ru';
+
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const storyInputRef = useRef<HTMLInputElement | null>(null);
+  const albumInputRef = useRef<HTMLInputElement | null>(null);
+  const postPhotosRef = useRef<HTMLInputElement | null>(null);
+  const avatarWrapRef = useRef<HTMLDivElement | null>(null);
+  const moreWrapRef = useRef<HTMLDivElement | null>(null);
+
+  const [cover, setCover] = useState<string | null>(null);
+  const [photos, setPhotos] = useState<UserPhotoDto[]>([]);
+  const [tab, setTab] = useState<Tab>('photos');
+  const [avatarMenu, setAvatarMenu] = useState(false);
+  const [moreMenu, setMoreMenu] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [lightbox, setLightbox] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [wallScope, setWallScope] = useState<PostScope>('main');
+  const [posts, setPosts] = useState<PostDto[]>([]);
+  const [postText, setPostText] = useState('');
+  const [postImgs, setPostImgs] = useState<string[]>([]);
+
+  useEffect(() => {
+    setCover(user?.coverUrl ?? null);
+  }, [user?.coverUrl]);
+  const loadPhotos = useCallback(async () => {
+    try {
+      setPhotos(await apiListPhotos());
+    } catch {
+      setPhotos([]);
+    }
+  }, []);
+  const loadWall = useCallback(async () => {
+    try {
+      setPosts(await apiListPosts(wallScope));
+    } catch {
+      setPosts([]);
+    }
+  }, [wallScope]);
+  useEffect(() => {
+    if (status === 'authed') {
+      void loadPhotos();
+      void loadWall();
+    }
+  }, [status, loadPhotos, loadWall]);
+  useEffect(() => {
+    if (!avatarMenu && !moreMenu) return;
+    const close = (e: MouseEvent) => {
+      if (avatarWrapRef.current && !avatarWrapRef.current.contains(e.target as Node))
+        setAvatarMenu(false);
+      if (moreWrapRef.current && !moreWrapRef.current.contains(e.target as Node))
+        setMoreMenu(false);
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, [avatarMenu, moreMenu]);
+  useEffect(() => {
+    if (!note) return;
+    const id = setTimeout(() => setNote(null), 3600);
+    return () => clearTimeout(id);
+  }, [note]);
+
+  async function onPickCover(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try {
+      const dataUrl = await compressCover(file);
+      await uploadCover(dataUrl);
+      setCover(dataUrl);
+    } catch {
+      setNote(t('profile:saveError'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function onPickAvatar(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try {
+      await uploadAvatar(await compressPhoto(file));
+      setAvatarMenu(false);
+    } catch {
+      setNote(t('profile:saveError'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  function onAddPhoto(kind: 'album' | 'story') {
+    return async (e: React.ChangeEvent<HTMLInputElement>) => {
+      const file = e.target.files?.[0];
+      e.target.value = '';
+      if (!file) return;
+      setBusy(true);
       try {
-        const MAX_W = 1200;
-        const scale = Math.min(1, MAX_W / img.width);
-        const w = Math.round(img.width * scale);
-        const h = Math.round(img.height * scale);
-        const canvas = document.createElement('canvas');
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('no_ctx');
-        ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL('image/jpeg', 0.8));
-      } catch (e) {
-        reject(e instanceof Error ? e : new Error('compress_failed'));
+        await apiAddPhoto({ kind, dataUrl: await compressPhoto(file) });
+        await loadPhotos();
+        if (kind === 'story') setNote(t('profile:story24h'));
+      } catch {
+        setNote(t('profile:saveError'));
       } finally {
-        URL.revokeObjectURL(url);
+        setBusy(false);
       }
     };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error('load_failed'));
-    };
-    img.src = url;
-  });
-}
+  }
+  async function onDeletePhoto(id: string) {
+    if (!window.confirm(t('profile:deletePhotoConfirm'))) return;
+    try {
+      await apiDeletePhoto(id);
+      await loadPhotos();
+    } catch {
+      setNote(t('profile:saveError'));
+    }
+  }
+  async function onPickPostPhotos(e: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []).slice(0, 4 - postImgs.length);
+    e.target.value = '';
+    if (files.length === 0) return;
+    setBusy(true);
+    try {
+      const next = [...postImgs];
+      for (const f of files) next.push(await compressPhoto(f));
+      setPostImgs(next.slice(0, 4));
+    } catch {
+      setNote(t('profile:saveError'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function onPublish() {
+    const text = postText.trim();
+    if (!text && postImgs.length === 0) return;
+    setBusy(true);
+    try {
+      await apiCreatePost({ text: text || '📷', images: postImgs });
+      setPostText('');
+      setPostImgs([]);
+      setWallScope('main');
+      await loadWall();
+    } catch {
+      setNote(t('profile:saveError'));
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function onPostArchive(id: string, archived: boolean) {
+    try {
+      await apiArchivePost(id, archived);
+      await loadWall();
+    } catch {
+      setNote(t('profile:saveError'));
+    }
+  }
+  async function onPostDelete(id: string) {
+    if (!window.confirm(t('profile:postDeleteConfirm'))) return;
+    try {
+      await apiDeletePost(id);
+      await loadWall();
+    } catch {
+      setNote(t('profile:saveError'));
+    }
+  }
 
-function menuItem(tokens: { text: string; radiusButton: number }): CSSProperties {
-  return {
+  if (status !== 'authed' || !user) {
+    return (
+      <main className="min-h-screen p-4 md:p-8" style={{ backgroundColor: tokens.background }}>
+        <div className="mx-auto max-w-[560px]">
+          <Card elevation="elevated" padding="normal">
+            <p className="text-sm" style={{ color: tokens.textSecondary }}>
+              {t('profile:guestStatus')}
+            </p>
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <Button size="sm" onClick={() => router.push('/signin')}>
+                {t('profile:signIn')}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => router.push('/signup')}>
+                {t('profile:register')}
+              </Button>
+            </div>
+          </Card>
+        </div>
+      </main>
+    );
+  }
+
+  const displayName =
+    [user.lastName, user.firstName, user.middleName].filter(Boolean).join(' ') ||
+    (user.fullName ?? user.displayName ?? user.email ?? '').trim();
+  const stories = photos.filter((p) => p.kind === 'story');
+  const album = photos.filter((p) => p.kind === 'album');
+  const ageDays = Math.max(
+    0,
+    Math.floor((Date.now() - new Date(user.createdAt).getTime()) / 86400000),
+  );
+  const points = user.streakLongest * 10 + ageDays;
+  const level = Math.floor(points / 100) + 1;
+  const toNext = 100 - (points % 100);
+  const badges = [
+    user.streakLongest >= 7 ? t('profile:badge7') : null,
+    user.streakLongest >= 30 ? t('profile:badge30') : null,
+    ageDays >= 365 ? t('profile:badgeYear') : null,
+  ].filter(Boolean) as string[];
+  const hasStory = stories.length > 0;
+  const churchLabel = user.church
+    ? `${user.church.name} — ${user.church.city}`
+    : user.churchCustom
+      ? user.churchCustom
+      : '—';
+
+  const menuStyle: CSSProperties = {
+    position: 'absolute',
+    top: 'calc(100% + 6px)',
+    right: 0,
+    zIndex: 30,
+    minWidth: 220,
+    display: 'flex',
+    flexDirection: 'column',
+    gap: 2,
+    padding: 6,
+    borderRadius: tokens.radiusCard,
+    backgroundColor: tokens.surface,
+    border: `1px solid ${tokens.border}`,
+    boxShadow: tokens.shadowMd,
+  };
+  const menuItem: CSSProperties = {
     textAlign: 'left',
     padding: '8px 10px',
     borderRadius: tokens.radiusButton,
@@ -89,565 +297,582 @@ function menuItem(tokens: { text: string; radiusButton: number }): CSSProperties
     border: 'none',
     cursor: 'pointer',
   };
-}
-
-export default function AccountPage() {
-  const router = useRouter();
-  const { t, i18n } = useTranslation(['profile', 'common']);
-  const { tokens, setting, setSetting } = useTheme();
-  const {
-    user,
-    status,
-    signOut,
-    updateProfile,
-    uploadAvatar,
-    changePassword,
-    requestEmailVerify,
-    requestEmailChange,
-    requestPhoneVerify,
-    confirmPhoneCode,
-  } = useAuth();
-
-  const avatarInputRef = useRef<HTMLInputElement | null>(null);
-  const coverInputRef = useRef<HTMLInputElement | null>(null);
-  const formCardRef = useRef<HTMLDivElement | null>(null); // ref на div-обёртку, не на Card
-  const avatarWrapRef = useRef<HTMLDivElement | null>(null);
-
-  const [cover, setCover] = useState<string | null>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [hasStory, setHasStory] = useState(false);
-  const [form, setForm] = useState({
-    fullName: user?.fullName ?? '',
-    country: user?.country ?? '',
-    region: user?.region ?? '',
-    city: user?.city ?? '',
-    phone: user?.phone ?? '',
-    birthDate: user?.birthDate ?? '',
-    email: user?.email ?? '',
-  });
-  const [saveMsg, setSaveMsg] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
-  const [pwMsg, setPwMsg] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-
-  // Локальный флаг «история» (рамка). Реальные публикации историй — Этап 2–3 с модерацией (ADR-030/035).
-  useEffect(() => {
-    if (!user) return;
-    try {
-      setHasStory(window.localStorage.getItem(`put.story.${user.id}`) === '1');
-    } catch {
-      /* ignore */
-    }
-  }, [user]);
-  useEffect(() => {
-    if (!menuOpen) return;
-    const close = (e: MouseEvent) => {
-      if (avatarWrapRef.current && !avatarWrapRef.current.contains(e.target as Node))
-        setMenuOpen(false);
-    };
-    window.addEventListener('mousedown', close);
-    return () => window.removeEventListener('mousedown', close);
-  }, [menuOpen]);
-  useEffect(() => {
-    if (!note) return;
-    const id = setTimeout(() => setNote(null), 3200);
-    return () => clearTimeout(id);
-  }, [note]);
-
-  const localeOptions: SegmentOption<SupportedLocale>[] = SUPPORTED_LOCALES.map((lng) => ({
-    value: lng,
-    label: t(`common:languages.${lng}`),
-  }));
-  const themeOptions: SegmentOption<ThemeSetting>[] = [
-    { value: 'system', label: t('profile:themeSystem') },
-    { value: 'light', label: t('profile:themeLight') },
-    { value: 'dark', label: t('profile:themeDark') },
+  const tabs: Array<{ id: Tab; label: string }> = [
+    { id: 'photos', label: t('profile:tabPhotos') },
+    { id: 'moments', label: t('profile:tabMoments') },
+    { id: 'achieve', label: t('profile:tabAchievements') },
   ];
-
-  async function onPickAvatar(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setBusy(true);
-    try {
-      await uploadAvatar(await compressAvatar(file));
-      setMenuOpen(false);
-    } catch {
-      setSaveMsg(t('profile:saveError'));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function onPickCover(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    try {
-      setCover(await compressCover(file));
-    } catch {
-      /* ignore */
-    }
-  }
-  function onEditRequest() {
-    setMenuOpen(false);
-    formCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-  function onToggleStory() {
-    setMenuOpen(false);
-    const next = !hasStory;
-    setHasStory(next);
-    if (user) {
-      try {
-        window.localStorage.setItem(`put.story.${user.id}`, next ? '1' : '0');
-      } catch {
-        /* ignore */
-      }
-    }
-    setNote(next ? t('profile:storyOn') : t('profile:storyOff'));
-  }
-
-  async function onSaveProfile() {
-    setBusy(true);
-    setSaveMsg(null);
-    try {
-      await updateProfile({
-        fullName: form.fullName,
-        country: form.country,
-        region: form.region,
-        city: form.city,
-        phone: form.phone,
-        birthDate: form.birthDate || null,
-      });
-      setSaveMsg(t('profile:saved'));
-    } catch {
-      setSaveMsg(t('profile:saveError'));
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function onVerifyEmail() {
-    const r = await requestEmailVerify();
-    setSaveMsg(r.sent ? t('profile:requestSent') : t('profile:alreadyVerified'));
-  }
-  async function onChangeEmail() {
-    const email = form.email.trim();
-    if (!email) {
-      setSaveMsg(t('profile:emailRequired'));
-      return;
-    }
-    try {
-      await requestEmailChange(email);
-      setSaveMsg(t('profile:emailChangeHint'));
-    } catch {
-      setSaveMsg(t('profile:emailTaken'));
-    }
-  }
-  async function onVerifyPhone() {
-    const phone = form.phone.trim();
-    if (!phone) {
-      setSaveMsg(t('profile:phoneSavedFirst'));
-      return;
-    }
-    const r = await requestPhoneVerify(phone);
-    const code = window.prompt(
-      t('profile:codePrompt') + (r.devCode ? ` (dev: ${r.devCode})` : ''),
-      r.devCode ?? '',
-    );
-    if (!code) return;
-    try {
-      await confirmPhoneCode(code);
-      setSaveMsg(t('profile:phoneVerified'));
-    } catch {
-      setSaveMsg(t('profile:codeInvalid'));
-    }
-  }
-  async function onChangePassword() {
-    setPwMsg(null);
-    if (pw.next.length < 8) {
-      setPwMsg(t('profile:newPassword'));
-      return;
-    }
-    if (pw.next !== pw.confirm) {
-      setPwMsg(t('profile:passwordMismatch'));
-      return;
-    }
-    setBusy(true);
-    try {
-      await changePassword(pw.current, pw.next);
-      setPw({ current: '', next: '', confirm: '' });
-      setPwMsg(t('profile:passwordChanged'));
-    } catch {
-      setPwMsg(t('profile:passwordError'));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const ageDays = user
-    ? Math.max(0, Math.floor((Date.now() - new Date(user.createdAt).getTime()) / 86400000))
-    : 0;
-  const points = user ? user.streakLongest * 10 + ageDays : 0;
-  const level = Math.floor(points / 100) + 1;
-  const toNext = 100 - (points % 100);
-  const badges = user
-    ? ([
-        user.streakLongest >= 7 ? t('profile:badge7') : null,
-        user.streakLongest >= 30 ? t('profile:badge30') : null,
-        ageDays >= 365 ? t('profile:badgeYear') : null,
-      ].filter(Boolean) as string[])
-    : [];
-
-  const inputStyle = control(tokens.surface, tokens.text, tokens.border, tokens.radiusButton);
-  const displayName = user ? (user.fullName ?? user.displayName ?? user.email ?? '').trim() : '';
-  const statusParts = user
-    ? [
-        user.emailVerified
-          ? `✓ ${t('profile:email')}`
-          : `${t('profile:email')}: ${t('profile:notVerified')}`,
-        user.phoneVerified
-          ? `✓ ${t('profile:phone')}`
-          : `${t('profile:phone')}: ${t('profile:notVerified')}`,
-      ]
-    : [];
-  const allVerified = !!user && user.emailVerified && user.phoneVerified;
+  const wallTabs: Array<{ id: PostScope; label: string }> = [
+    { id: 'main', label: t('profile:tabMain') },
+    { id: 'mine', label: t('profile:tabMine') },
+    { id: 'archive', label: t('profile:tabArchive') },
+  ];
+  const fmtDate = (iso: string) =>
+    new Date(iso).toLocaleDateString(lang === 'en' ? 'en-US' : 'ru-RU', {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    });
 
   return (
     <main className="min-h-screen p-4 md:p-8" style={{ backgroundColor: tokens.background }}>
-      <div className="mx-auto flex w-full max-w-[560px] flex-col gap-4">
-        {/* Шапка раздела: заголовок + Пожертвовать + Выйти */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            flexWrap: 'wrap',
-          }}
-        >
-          <h1 className="text-2xl font-bold" style={{ color: tokens.text }}>
-            {t('profile:myAccount')}
-          </h1>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <Button size="sm" onClick={() => router.push('/donate')}>
-              {t('common:donate')}
-            </Button>
-            {status === 'authed' && (
-              <Button size="sm" variant="secondary" onClick={() => void signOut()}>
-                {t('profile:logout')}
-              </Button>
-            )}
-          </div>
-        </div>
+      <div
+        className="mx-auto grid w-full max-w-[1160px] gap-4 md:grid-cols-[230px_minmax(0,1fr)]"
+        style={{ alignItems: 'start' }}
+      >
+        <aside className="hidden md:flex md:flex-col" style={{ gap: 16 }}>
+          <ProfileNav active="profile" />
+          {/* Рекламный блок: честная заглушка до Этапа 10 (ADR-027) */}
+          <Card elevation="elevated" padding="compact">
+            <p style={{ fontWeight: 700, color: tokens.text, fontSize: 14 }}>
+              {t('profile:adsTitle')}
+            </p>
+            <p style={{ fontSize: 12, color: tokens.textSecondary, marginTop: 6 }}>
+              {t('profile:adsNote')}
+            </p>
+            <Link
+              href="/donate"
+              style={{ display: 'inline-block', marginTop: 8, fontSize: 13, color: tokens.link }}
+            >
+              {t('profile:adsDonate')}
+            </Link>
+          </Card>
+        </aside>
 
-        {status === 'authed' && user ? (
-          <>
-            {/* Профиль: обложка + аватар с меню + имя + строка статуса */}
-            <Card elevation="elevated" padding="none" style={{ overflow: 'visible' }}>
-              <div
-                onClick={() => coverInputRef.current?.click()}
-                style={{
-                  position: 'relative',
-                  width: '100%',
-                  aspectRatio: '16 / 6',
-                  borderRadius: `${tokens.radiusCard}px ${tokens.radiusCard}px 0 0`,
-                  overflow: 'hidden',
-                  cursor: 'pointer',
-                  background: cover
-                    ? undefined
-                    : 'linear-gradient(120deg, #12365C, #1E4E79 55%, #D6A94E)',
-                }}
-              >
-                {cover && (
-                  <img
-                    src={cover}
-                    alt=""
-                    style={{
-                      position: 'absolute',
-                      inset: 0,
-                      width: '100%',
-                      height: '100%',
-                      objectFit: 'cover',
-                    }}
-                  />
-                )}
-                <span
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* Карточка профиля */}
+          <Card elevation="elevated" padding="none" style={{ overflow: 'visible' }}>
+            <div
+              style={{
+                position: 'relative',
+                width: '100%',
+                aspectRatio: '16 / 5',
+                maxHeight: 280,
+                borderRadius: `${tokens.radiusCard}px ${tokens.radiusCard}px 0 0`,
+                overflow: 'hidden',
+                background: cover
+                  ? undefined
+                  : 'linear-gradient(120deg, #12365C, #1E4E79 55%, #D6A94E)',
+              }}
+            >
+              {cover && (
+                <img
+                  src={cover}
+                  alt=""
                   style={{
                     position: 'absolute',
-                    right: 12,
-                    bottom: 10,
-                    fontSize: 12,
-                    color: '#fff',
-                    padding: '4px 10px',
-                    borderRadius: 999,
-                    backgroundColor: 'rgba(8,20,32,0.55)',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                  }}
+                />
+              )}
+              <button
+                type="button"
+                onClick={() => coverInputRef.current?.click()}
+                disabled={busy}
+                style={{
+                  position: 'absolute',
+                  right: 12,
+                  top: 12,
+                  fontSize: 12,
+                  color: '#fff',
+                  padding: '6px 12px',
+                  borderRadius: 999,
+                  backgroundColor: 'rgba(8,20,32,0.6)',
+                  border: 'none',
+                  cursor: 'pointer',
+                }}
+              >
+                ✎ {t('profile:coverUpload')}
+              </button>
+              <input
+                ref={coverInputRef}
+                type="file"
+                accept="image/*"
+                hidden
+                onChange={(e) => void onPickCover(e)}
+              />
+            </div>
+
+            <div
+              style={{
+                padding: '0 20px 20px',
+                display: 'flex',
+                gap: 20,
+                alignItems: 'flex-start',
+                flexWrap: 'wrap',
+              }}
+            >
+              <div
+                ref={avatarWrapRef}
+                style={{
+                  position: 'relative',
+                  width: 150,
+                  height: 150,
+                  marginTop: -75,
+                  flexShrink: 0,
+                }}
+              >
+                <div
+                  style={{
+                    width: 150,
+                    height: 150,
+                    borderRadius: '50%',
+                    padding: hasStory ? 4 : 0,
+                    background: hasStory
+                      ? 'conic-gradient(#00E5FF, #D500F9, #FFD54F, #00E5FF)'
+                      : 'transparent',
+                    display: 'inline-flex',
                   }}
                 >
-                  {t('profile:coverUpload')}
+                  <div
+                    style={{
+                      width: '100%',
+                      height: '100%',
+                      borderRadius: '50%',
+                      overflow: 'hidden',
+                      border: `4px solid ${tokens.surface}`,
+                      backgroundColor: tokens.surface,
+                    }}
+                  >
+                    {user.avatarUrl ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt=""
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <span
+                        aria-hidden
+                        style={{
+                          width: '100%',
+                          height: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: tokens.primary,
+                          color: tokens.primaryText,
+                          fontSize: 44,
+                          fontWeight: 700,
+                        }}
+                      >
+                        {initialsOf(user)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <span
+                  aria-hidden
+                  onClick={() => setAvatarMenu((v) => !v)}
+                  style={{
+                    position: 'absolute',
+                    right: 6,
+                    bottom: 6,
+                    width: 30,
+                    height: 30,
+                    borderRadius: '50%',
+                    backgroundColor: tokens.primary,
+                    color: tokens.primaryText,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 20,
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    border: `2px solid ${tokens.surface}`,
+                  }}
+                >
+                  +
                 </span>
+                {avatarMenu && (
+                  <div style={{ ...menuStyle, left: 0, right: 'auto' }}>
+                    <button
+                      type="button"
+                      style={menuItem}
+                      onClick={() => avatarInputRef.current?.click()}
+                    >
+                      {t('profile:menuUpload')}
+                    </button>
+                    <button
+                      type="button"
+                      style={menuItem}
+                      onClick={() => storyInputRef.current?.click()}
+                    >
+                      {t('profile:addStory')}
+                    </button>
+                    <button
+                      type="button"
+                      style={menuItem}
+                      onClick={() => {
+                        setAvatarMenu(false);
+                        router.push('/account/settings');
+                      }}
+                    >
+                      {t('profile:editProfile')}
+                    </button>
+                  </div>
+                )}
                 <input
-                  ref={coverInputRef}
+                  ref={avatarInputRef}
                   type="file"
                   accept="image/*"
                   hidden
-                  onChange={(e) => void onPickCover(e)}
+                  onChange={(e) => void onPickAvatar(e)}
+                />
+                <input
+                  ref={storyInputRef}
+                  type="file"
+                  accept="image/*"
+                  hidden
+                  onChange={(e) => void onAddPhoto('story')(e)}
                 />
               </div>
 
-              <div style={{ padding: '0 16px 16px' }}>
-                <div
-                  ref={avatarWrapRef}
-                  style={{ position: 'relative', width: 84, height: 84, marginTop: -42 }}
-                >
-                  <div
-                    onClick={() => setMenuOpen((v) => !v)}
+              <div style={{ flex: 1, minWidth: 240, paddingTop: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <h1
                     style={{
-                      width: 84,
-                      height: 84,
-                      borderRadius: '50%',
-                      padding: 3,
-                      cursor: 'pointer',
-                      background: hasStory
-                        ? 'linear-gradient(135deg, #00E5FF, #D500F9, #FFD54F)'
-                        : 'transparent',
-                      display: 'inline-flex',
+                      color: tokens.text,
+                      fontWeight: 700,
+                      fontSize: 'clamp(18px, 3.5vw, 26px)',
                     }}
-                    aria-label={t('profile:avatarMenu')}
                   >
-                    <div
-                      style={{
-                        width: 78,
-                        height: 78,
-                        borderRadius: '50%',
-                        overflow: 'hidden',
-                        border: `2px solid ${tokens.surface}`,
-                        backgroundColor: tokens.surface,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                      }}
+                    {displayName}
+                  </h1>
+                  {user.isVerified && (
+                    <span
+                      title={t('profile:verifiedAccount')}
+                      style={{ color: tokens.primary, fontWeight: 700 }}
                     >
-                      {user.avatarUrl ? (
-                        <img
-                          src={user.avatarUrl}
-                          alt=""
-                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                        />
-                      ) : (
-                        <span
-                          aria-hidden
-                          style={{
-                            color: tokens.primaryText,
-                            backgroundColor: tokens.primary,
-                            width: '100%',
-                            height: '100%',
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            fontSize: 28,
-                            fontWeight: 700,
-                          }}
-                        >
-                          {initialsOf(user)}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  {menuOpen && (
-                    <div
-                      style={{
-                        position: 'absolute',
-                        top: 90,
-                        left: 0,
-                        zIndex: 30,
-                        minWidth: 200,
-                        display: 'flex',
-                        flexDirection: 'column',
-                        gap: 2,
-                        padding: 6,
-                        borderRadius: tokens.radiusCard,
-                        backgroundColor: tokens.surface,
-                        border: `1px solid ${tokens.border}`,
-                        boxShadow: tokens.shadowMd,
-                      }}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => avatarInputRef.current?.click()}
-                        style={menuItem(tokens)}
-                      >
-                        {t('profile:menuUpload')}
-                      </button>
-                      <button type="button" onClick={onEditRequest} style={menuItem(tokens)}>
-                        {t('profile:menuEdit')}
-                      </button>
-                      <button type="button" onClick={onToggleStory} style={menuItem(tokens)}>
-                        {hasStory ? t('profile:menuStoryOff') : t('profile:menuStoryOn')}
-                      </button>
-                    </div>
+                      ✔
+                    </span>
                   )}
-                  <input
-                    ref={avatarInputRef}
-                    type="file"
-                    accept="image/*"
-                    hidden
-                    onChange={(e) => void onPickAvatar(e)}
-                  />
                 </div>
-
-                {/* ИМЯ и СТАТУС — под обложкой, на фоне карточки (контраст, видно) */}
-                <h2 className="mt-2 text-xl font-bold" style={{ color: tokens.text }}>
-                  {displayName}
-                </h2>
-                <p
-                  className="text-sm"
-                  style={{ color: allVerified ? tokens.success : tokens.textSecondary }}
-                >
-                  {statusParts.join('  ·  ')}
-                </p>
-                {note && (
-                  <p role="status" className="mt-1 text-xs" style={{ color: tokens.accent }}>
-                    {note}
+                {user.statusText && (
+                  <p className="text-sm" style={{ color: tokens.text, marginTop: 2 }}>
+                    {user.statusText}
                   </p>
                 )}
-              </div>
-            </Card>
+                {user.city && (
+                  <p
+                    className="text-sm"
+                    style={{
+                      color: tokens.textSecondary,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      marginTop: 4,
+                    }}
+                  >
+                    <IconPin width={14} height={14} />
+                    {user.city}
+                    {user.region ? `, ${user.region}` : ''}
+                  </p>
+                )}
 
-            {/* Данные профиля: ФИО/гео/дата в 2 колонки; телефон и email — на всю ширину.
-                ref висит на div-обёртке, т.к. Card не принимает ref. */}
-            <div ref={formCardRef}>
-              <Card elevation="elevated" padding="normal" style={{ color: tokens.text }}>
-                <h2 className="mb-3 text-lg font-semibold" style={{ color: tokens.text }}>
-                  {t('profile:profileData')}
-                </h2>
-                <div
-                  style={{
-                    display: 'grid',
-                    gap: 12,
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                  }}
-                >
-                  <label style={field}>
-                    {t('profile:fullName')}
-                    <input
-                      value={form.fullName}
-                      style={inputStyle}
-                      onChange={(e) => setForm({ ...form, fullName: e.target.value })}
-                    />
-                  </label>
-                  <label style={field}>
-                    {t('profile:country')}
-                    <input
-                      value={form.country}
-                      style={inputStyle}
-                      onChange={(e) => setForm({ ...form, country: e.target.value })}
-                    />
-                  </label>
-                  <label style={field}>
-                    {t('profile:region')}
-                    <input
-                      value={form.region}
-                      style={inputStyle}
-                      onChange={(e) => setForm({ ...form, region: e.target.value })}
-                    />
-                  </label>
-                  <label style={field}>
-                    {t('profile:city')}
-                    <input
-                      value={form.city}
-                      style={inputStyle}
-                      onChange={(e) => setForm({ ...form, city: e.target.value })}
-                    />
-                  </label>
-                  <label style={field}>
-                    {t('profile:birthDate')}
-                    <input
-                      type="date"
-                      value={form.birthDate}
-                      style={inputStyle}
-                      onChange={(e) => setForm({ ...form, birthDate: e.target.value })}
-                    />
-                  </label>
-                  <label style={{ ...field, gridColumn: '1 / -1' }}>
-                    {t('profile:phone')}
-                    <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                      <input
-                        value={form.phone}
-                        style={{ ...inputStyle, flex: 1 }}
-                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                      />
-                      {user.phoneVerified ? (
-                        <span
-                          title={t('profile:verified')}
-                          style={{ color: tokens.success, fontWeight: 700, fontSize: 18 }}
-                        >
-                          ✓
-                        </span>
-                      ) : (
-                        <Button size="sm" variant="secondary" onClick={() => void onVerifyPhone()}>
-                          {t('profile:verifyPhone')}
-                        </Button>
-                      )}
-                    </div>
-                  </label>
-                  <label style={{ ...field, gridColumn: '1 / -1' }}>
-                    {t('profile:email')}
-                    <div
-                      style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}
-                    >
-                      <input
-                        value={form.email}
-                        style={{ ...inputStyle, flex: 1, minWidth: 180 }}
-                        onChange={(e) => setForm({ ...form, email: e.target.value })}
-                      />
-                      {user.emailVerified ? (
-                        <span
-                          title={t('profile:verified')}
-                          style={{ color: tokens.success, fontWeight: 700, fontSize: 18 }}
-                        >
-                          ✓
-                        </span>
-                      ) : (
-                        <Button size="sm" variant="secondary" onClick={() => void onVerifyEmail()}>
-                          {t('profile:verifyEmail')}
-                        </Button>
-                      )}
-                      <Button size="sm" variant="ghost" onClick={() => void onChangeEmail()}>
-                        {t('profile:emailChange')}
-                      </Button>
-                    </div>
-                  </label>
-                </div>
+                {/* Одна строка: Подробнее слева, кнопки справа (пункт 2 владельца) */}
                 <div
                   style={{
                     display: 'flex',
                     alignItems: 'center',
+                    justifyContent: 'space-between',
                     gap: 12,
-                    marginTop: 12,
+                    marginTop: 10,
                     flexWrap: 'wrap',
                   }}
                 >
-                  <Button size="sm" disabled={busy} onClick={() => void onSaveProfile()}>
-                    {t('profile:save')}
-                  </Button>
-                  {saveMsg && (
-                    <span
-                      className="text-sm"
+                  <button
+                    type="button"
+                    onClick={() => setAboutOpen((v) => !v)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      background: 'transparent',
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: 13,
+                      color: tokens.link,
+                      padding: 0,
+                    }}
+                  >
+                    <IconInfo width={15} height={15} />
+                    {t('profile:tabAbout')}
+                  </button>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => router.push('/account/settings')}
+                    >
+                      {t('profile:editProfile')}
+                    </Button>
+                    <div ref={moreWrapRef} style={{ position: 'relative' }}>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        aria-expanded={moreMenu}
+                        onClick={() => setMoreMenu((v) => !v)}
+                      >
+                        {t('profile:moreMenu')} ⌄
+                      </Button>
+                      {moreMenu && (
+                        <div style={menuStyle}>
+                          <button
+                            type="button"
+                            style={menuItem}
+                            onClick={() => {
+                              setMoreMenu(false);
+                              router.push('/donate');
+                            }}
+                          >
+                            {t('common:donate')}
+                          </button>
+                          <button
+                            type="button"
+                            style={menuItem}
+                            onClick={() => {
+                              setMoreMenu(false);
+                              router.push('/home');
+                            }}
+                          >
+                            {t('common:navHome')}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Подробнее раскрывается в ЭТОЙ же карточке (пункт 3 владельца) */}
+                {aboutOpen && (
+                  <dl
+                    style={{
+                      margin: '10px 0 0',
+                      display: 'grid',
+                      gridTemplateColumns: 'auto 1fr',
+                      gap: '6px 16px',
+                      fontSize: 13,
+                    }}
+                  >
+                    <dt style={{ color: tokens.textSecondary }}>{t('profile:churchField')}</dt>
+                    <dd style={{ color: tokens.text, margin: 0 }}>
+                      {churchLabel}
+                      {!user.church && user.churchCustom && (
+                        <span style={{ color: tokens.textSecondary, fontSize: 11 }}>
+                          {' '}
+                          · {t('profile:churchUnverified')}
+                        </span>
+                      )}
+                    </dd>
+                    <dt style={{ color: tokens.textSecondary }}>{t('profile:country')}</dt>
+                    <dd style={{ color: tokens.text, margin: 0 }}>{user.country || '—'}</dd>
+                    <dt style={{ color: tokens.textSecondary }}>{t('profile:region')}</dt>
+                    <dd style={{ color: tokens.text, margin: 0 }}>{user.region || '—'}</dd>
+                    <dt style={{ color: tokens.textSecondary }}>{t('profile:phone')}</dt>
+                    <dd style={{ color: tokens.text, margin: 0 }}>
+                      {user.phone || '—'}
+                      {user.phoneVerified ? ' ✓' : ''}
+                    </dd>
+                    <dt style={{ color: tokens.textSecondary }}>{t('profile:email')}</dt>
+                    <dd style={{ color: tokens.text, margin: 0 }}>
+                      {user.email}
+                      {user.emailVerified ? ' ✓' : ''}
+                    </dd>
+                    <dt style={{ color: tokens.textSecondary }}>{t('profile:birthDate')}</dt>
+                    <dd style={{ color: tokens.text, margin: 0 }}>{user.birthDate || '—'}</dd>
+                    <dt style={{ color: tokens.textSecondary }}>{t('profile:verificationRow')}</dt>
+                    <dd style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span style={{ color: tokens.textSecondary }}>
+                        {t('profile:verificationNone')}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => setNote(t('profile:verificationNote'))}
+                      >
+                        {t('profile:verificationApply')}
+                      </Button>
+                    </dd>
+                  </dl>
+                )}
+                {note && (
+                  <p role="status" className="mt-2 text-xs" style={{ color: tokens.accent }}>
+                    {note}
+                  </p>
+                )}
+              </div>
+            </div>
+          </Card>
+
+          {/* Вкладки: Фото / Моменты / Достижения (без «Подробнее») */}
+          <Card elevation="elevated" padding="compact">
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {tabs.map((tb) => (
+                <Button
+                  key={tb.id}
+                  size="sm"
+                  variant={tab === tb.id ? 'primary' : 'ghost'}
+                  onClick={() => setTab(tb.id)}
+                >
+                  {tb.label}
+                </Button>
+              ))}
+            </div>
+          </Card>
+
+          {tab === 'photos' && (
+            <Card elevation="elevated" padding="normal">
+              <div
+                style={{
+                  display: 'grid',
+                  gap: 8,
+                  gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))',
+                }}
+              >
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    aspectRatio: '1',
+                    border: `1px dashed ${tokens.border}`,
+                    borderRadius: tokens.radiusButton,
+                    color: tokens.textSecondary,
+                    cursor: 'pointer',
+                    fontSize: 30,
+                  }}
+                >
+                  +
+                  <input
+                    ref={albumInputRef}
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => void onAddPhoto('album')(e)}
+                  />
+                </label>
+                {album.map((p) => (
+                  <div
+                    key={p.id}
+                    style={{
+                      position: 'relative',
+                      aspectRatio: '1',
+                      borderRadius: tokens.radiusButton,
+                      overflow: 'hidden',
+                      border: `1px solid ${tokens.border}`,
+                    }}
+                  >
+                    <img
+                      src={p.url}
+                      alt={p.caption ?? ''}
+                      onClick={() => setLightbox(p.url)}
                       style={{
-                        color:
-                          saveMsg === t('profile:saved') || saveMsg === t('profile:phoneVerified')
-                            ? tokens.success
-                            : tokens.danger,
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        cursor: 'pointer',
+                      }}
+                    />
+                    <button
+                      type="button"
+                      aria-label={t('profile:deletePhotoConfirm')}
+                      onClick={() => void onDeletePhoto(p.id)}
+                      style={{
+                        position: 'absolute',
+                        top: 6,
+                        right: 6,
+                        width: 24,
+                        height: 24,
+                        borderRadius: '50%',
+                        border: 'none',
+                        backgroundColor: 'rgba(8,20,32,0.65)',
+                        color: '#fff',
+                        cursor: 'pointer',
+                        fontSize: 12,
                       }}
                     >
-                      {saveMsg}
-                    </span>
-                  )}
-                </div>
-              </Card>
-            </div>
+                      ✕
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {album.length === 0 && (
+                <p className="mt-3 text-sm" style={{ color: tokens.textSecondary }}>
+                  {t('profile:photosEmpty')}
+                </p>
+              )}
+            </Card>
+          )}
 
-            {/* Достижения */}
+          {tab === 'moments' && (
+            <Card elevation="elevated" padding="normal">
+              <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                <label
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: 72,
+                    height: 72,
+                    borderRadius: '50%',
+                    border: `1px dashed ${tokens.border}`,
+                    color: tokens.textSecondary,
+                    cursor: 'pointer',
+                    fontSize: 26,
+                  }}
+                >
+                  +
+                  <input
+                    type="file"
+                    accept="image/*"
+                    hidden
+                    onChange={(e) => void onAddPhoto('story')(e)}
+                  />
+                </label>
+                {stories.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => setLightbox(s.url)}
+                    style={{
+                      width: 72,
+                      height: 72,
+                      borderRadius: '50%',
+                      padding: 3,
+                      background: 'conic-gradient(#00E5FF, #D500F9, #FFD54F, #00E5FF)',
+                      border: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    <img
+                      src={s.url}
+                      alt={s.caption ?? ''}
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        borderRadius: '50%',
+                        objectFit: 'cover',
+                        border: `3px solid ${tokens.surface}`,
+                      }}
+                    />
+                  </button>
+                ))}
+              </div>
+              <p className="mt-3 text-xs" style={{ color: tokens.textSecondary }}>
+                {t('profile:story24h')}
+              </p>
+              {stories.length === 0 && (
+                <p className="mt-1 text-sm" style={{ color: tokens.textSecondary }}>
+                  {t('profile:momentsEmpty')}
+                </p>
+              )}
+            </Card>
+          )}
+
+          {tab === 'achieve' && (
             <Card elevation="elevated" padding="normal">
               <h2 className="mb-3 text-lg font-semibold" style={{ color: tokens.text }}>
                 {t('profile:achievements')}
@@ -709,115 +934,288 @@ export default function AccountPage() {
                 </div>
               )}
             </Card>
+          )}
 
-            {/* Смена пароля */}
-            <Card elevation="elevated" padding="normal">
-              <h2 className="mb-3 text-lg font-semibold" style={{ color: tokens.text }}>
-                {t('profile:changePassword')}
-              </h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <label style={field}>
-                  {t('profile:currentPassword')}
-                  <input
-                    type="password"
-                    autoComplete="current-password"
-                    value={pw.current}
-                    style={inputStyle}
-                    onChange={(e) => setPw({ ...pw, current: e.target.value })}
-                  />
-                </label>
-                <label style={field}>
-                  {t('profile:newPassword')}
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    value={pw.next}
-                    style={inputStyle}
-                    onChange={(e) => setPw({ ...pw, next: e.target.value })}
-                  />
-                </label>
-                <label style={field}>
-                  {t('profile:confirmPassword')}
-                  <input
-                    type="password"
-                    autoComplete="new-password"
-                    value={pw.confirm}
-                    style={inputStyle}
-                    onChange={(e) => setPw({ ...pw, confirm: e.target.value })}
-                  />
-                </label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-                  <Button size="sm" disabled={busy} onClick={() => void onChangePassword()}>
-                    {t('profile:passwordSubmit')}
+          {/* Композер поста */}
+          <Card elevation="elevated" padding="normal">
+            <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+              {user.avatarUrl ? (
+                <img
+                  src={user.avatarUrl}
+                  alt=""
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: '50%',
+                    objectFit: 'cover',
+                    flexShrink: 0,
+                  }}
+                />
+              ) : (
+                <span
+                  aria-hidden
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: '50%',
+                    backgroundColor: tokens.primary,
+                    color: tokens.primaryText,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: 700,
+                    flexShrink: 0,
+                  }}
+                >
+                  {initialsOf(user)}
+                </span>
+              )}
+              <div
+                style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}
+              >
+                <textarea
+                  value={postText}
+                  maxLength={4000}
+                  onChange={(e) => setPostText(e.target.value)}
+                  placeholder={t('profile:postPlaceholder')}
+                  style={{
+                    minHeight: 64,
+                    padding: 10,
+                    backgroundColor: tokens.surface,
+                    color: tokens.text,
+                    border: `1px solid ${tokens.border}`,
+                    borderRadius: tokens.radiusButton,
+                    fontSize: 14,
+                    resize: 'vertical',
+                    fontFamily: 'inherit',
+                  }}
+                />
+                {postImgs.length > 0 && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    {postImgs.map((src, i) => (
+                      <div
+                        key={i}
+                        style={{
+                          position: 'relative',
+                          width: 72,
+                          height: 72,
+                          borderRadius: tokens.radiusButton,
+                          overflow: 'hidden',
+                          border: `1px solid ${tokens.border}`,
+                        }}
+                      >
+                        <img
+                          src={src}
+                          alt=""
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                        <button
+                          type="button"
+                          aria-label="✕"
+                          onClick={() => setPostImgs(postImgs.filter((_, x) => x !== i))}
+                          style={{
+                            position: 'absolute',
+                            top: 2,
+                            right: 2,
+                            width: 20,
+                            height: 20,
+                            borderRadius: '50%',
+                            border: 'none',
+                            backgroundColor: 'rgba(8,20,32,0.65)',
+                            color: '#fff',
+                            cursor: 'pointer',
+                            fontSize: 10,
+                          }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => postPhotosRef.current?.click()}
+                  >
+                    {t('profile:postAttach')}
                   </Button>
-                  {pwMsg && (
-                    <span
-                      className="text-sm"
-                      style={{
-                        color:
-                          pwMsg === t('profile:passwordChanged') ? tokens.success : tokens.danger,
-                      }}
-                    >
-                      {pwMsg}
-                    </span>
-                  )}
+                  <input
+                    ref={postPhotosRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    hidden
+                    onChange={(e) => void onPickPostPhotos(e)}
+                  />
+                  <Button
+                    size="sm"
+                    disabled={busy || (!postText.trim() && postImgs.length === 0)}
+                    onClick={() => void onPublish()}
+                  >
+                    {t('profile:postPublish')}
+                  </Button>
                 </div>
               </div>
-            </Card>
-          </>
-        ) : (
-          <Card elevation="elevated" padding="normal">
-            <div className="flex flex-col gap-3">
-              <p className="text-sm" style={{ color: tokens.textSecondary }}>
-                {t('profile:guestStatus')}
-              </p>
-              <Button size="lg" fullWidth onClick={() => router.push('/signin')}>
-                {t('profile:signIn')}
-              </Button>
-              <Button
-                size="lg"
-                fullWidth
-                variant="secondary"
-                onClick={() => router.push('/signup')}
-              >
-                {t('profile:register')}
-              </Button>
             </div>
           </Card>
-        )}
 
-        {/* Язык и тема — доступны и гостю */}
-        <Card elevation="elevated" padding="normal">
-          <div className="flex flex-col gap-4">
-            <div>
-              <p className="mb-2 text-sm font-medium" style={{ color: tokens.text }}>
-                {t('profile:language')}
-              </p>
-              <SegmentedControl
-                options={localeOptions}
-                value={
-                  (SUPPORTED_LOCALES as readonly string[]).includes(i18n.language)
-                    ? (i18n.language as SupportedLocale)
-                    : 'ru'
-                }
-                onChange={(lng) => void changeLanguage(lng)}
-                ariaLabel={t('profile:language')}
-              />
+          {/* Стена: Главная / Мои посты / Архив */}
+          <Card elevation="elevated" padding="normal">
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+              {wallTabs.map((wt) => (
+                <Button
+                  key={wt.id}
+                  size="sm"
+                  variant={wallScope === wt.id ? 'primary' : 'ghost'}
+                  onClick={() => setWallScope(wt.id)}
+                >
+                  {wt.label}
+                </Button>
+              ))}
             </div>
-            <div>
-              <p className="mb-2 text-sm font-medium" style={{ color: tokens.text }}>
-                {t('profile:theme')}
+            {posts.length === 0 && (
+              <p className="text-sm" style={{ color: tokens.textSecondary }}>
+                {wallScope === 'archive' ? t('profile:postsEmptyArchive') : t('profile:postsEmpty')}
               </p>
-              <SegmentedControl
-                options={themeOptions}
-                value={setting}
-                onChange={(v) => setSetting(v)}
-                ariaLabel={t('profile:theme')}
-              />
+            )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {posts.map((p) => (
+                <article
+                  key={p.id}
+                  style={{
+                    border: `1px solid ${tokens.border}`,
+                    borderRadius: tokens.radiusButton,
+                    padding: 12,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    {user.avatarUrl ? (
+                      <img
+                        src={user.avatarUrl}
+                        alt=""
+                        style={{ width: 36, height: 36, borderRadius: '50%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      <span
+                        aria-hidden
+                        style={{
+                          width: 36,
+                          height: 36,
+                          borderRadius: '50%',
+                          backgroundColor: tokens.primary,
+                          color: tokens.primaryText,
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          fontSize: 13,
+                          fontWeight: 700,
+                        }}
+                      >
+                        {initialsOf(user)}
+                      </span>
+                    )}
+                    <div style={{ flex: 1 }}>
+                      <p style={{ fontWeight: 600, color: tokens.text, fontSize: 14 }}>
+                        {displayName}
+                      </p>
+                      <p style={{ color: tokens.textSecondary, fontSize: 12 }}>
+                        {fmtDate(p.createdAt)}
+                      </p>
+                    </div>
+                  </div>
+                  {p.text !== '📷' && (
+                    <p
+                      style={{
+                        color: tokens.text,
+                        fontSize: 14,
+                        lineHeight: 1.6,
+                        marginTop: 8,
+                        whiteSpace: 'pre-wrap',
+                      }}
+                    >
+                      {p.text}
+                    </p>
+                  )}
+                  {p.images.length > 0 && (
+                    <div
+                      style={{
+                        display: 'grid',
+                        gap: 8,
+                        gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+                        marginTop: 8,
+                      }}
+                    >
+                      {p.images.map((src, i) => (
+                        <img
+                          key={i}
+                          src={src}
+                          alt=""
+                          onClick={() => setLightbox(src)}
+                          style={{
+                            width: '100%',
+                            aspectRatio: '1',
+                            objectFit: 'cover',
+                            borderRadius: tokens.radiusButton,
+                            border: `1px solid ${tokens.border}`,
+                            cursor: 'pointer',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                  <div style={{ display: 'flex', gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+                    {wallScope === 'archive' ? (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void onPostArchive(p.id, false)}
+                      >
+                        {t('profile:postUnarchive')}
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => void onPostArchive(p.id, true)}
+                      >
+                        {t('profile:postArchive')}
+                      </Button>
+                    )}
+                    <Button size="sm" variant="ghost" onClick={() => void onPostDelete(p.id)}>
+                      {t('profile:postDelete')}
+                    </Button>
+                  </div>
+                </article>
+              ))}
             </div>
-          </div>
-        </Card>
+          </Card>
+        </div>
       </div>
+
+      {lightbox && (
+        <div
+          onClick={() => setLightbox(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 70,
+            backgroundColor: 'rgba(0,0,0,0.85)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 16,
+            cursor: 'zoom-out',
+          }}
+        >
+          <img
+            src={lightbox}
+            alt=""
+            style={{ maxWidth: '92vw', maxHeight: '92vh', borderRadius: tokens.radiusButton }}
+          />
+        </div>
+      )}
     </main>
   );
 }

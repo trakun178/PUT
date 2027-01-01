@@ -20,6 +20,7 @@ import {
   apiRequestEmailVerify,
   apiRequestPhoneVerify,
   apiSetAvatar,
+  apiSetCover,
   apiUpdateProfile,
   setAccessToken as setClientToken,
   type ProfileInput,
@@ -42,6 +43,7 @@ interface AuthContextValue {
   signOut: () => Promise<void>;
   updateProfile: (input: ProfileInput) => Promise<void>;
   uploadAvatar: (dataUrl: string) => Promise<void>;
+  uploadCover: (dataUrl: string) => Promise<void>;
   changePassword: (current: string, next: string) => Promise<void>;
   requestEmailVerify: () => Promise<{ sent: boolean; reason?: string }>;
   requestEmailChange: (email: string) => Promise<{ sent: boolean; pendingEmail: string }>;
@@ -56,7 +58,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [status, setStatus] = useState<AuthStatus>('loading');
 
-  // Вход/восстановление дают узкий user; полный профиль догружаем одним me().
   const hydrate = useCallback(async (token: string) => {
     setClientToken(token);
     setAccessToken(token);
@@ -91,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await api.post('/auth/logout', {});
     } catch {
-      // Сервер мог уже отозвать сессию — выход всё равно завершаем локально (ТЗ §5).
+      // Сервер мог уже отозвать сессию — выход завершаем локально (ТЗ §5).
     } finally {
       setClientToken(null);
       setUser(null);
@@ -103,33 +104,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const updateProfile = useCallback(async (input: ProfileInput) => {
     setUser(await apiUpdateProfile(input));
   }, []);
-
   const uploadAvatar = useCallback(async (dataUrl: string) => {
     setUser(await apiSetAvatar(dataUrl));
   }, []);
-
+  const uploadCover = useCallback(async (dataUrl: string) => {
+    setUser(await apiSetCover(dataUrl));
+  }, []);
   const changePassword = useCallback(async (current: string, next: string) => {
     await apiChangePassword(current, next);
   }, []);
-
   const requestEmailVerify = useCallback(async () => {
     const r = await apiRequestEmailVerify();
     setUser(await apiMe());
     return r;
   }, []);
-
   const requestEmailChange = useCallback(async (email: string) => {
     const r = await apiRequestEmailChange(email);
     setUser(await apiMe());
     return r;
   }, []);
-
   const requestPhoneVerify = useCallback(async (phone: string) => {
     const r = await apiRequestPhoneVerify(phone);
     setUser(await apiMe());
     return r;
   }, []);
-
   const confirmPhoneCode = useCallback(async (code: string) => {
     const r = await apiConfirmPhoneCode(code);
     setUser(await apiMe());
@@ -146,6 +144,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       updateProfile,
       uploadAvatar,
+      uploadCover,
       changePassword,
       requestEmailVerify,
       requestEmailChange,
@@ -161,6 +160,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       updateProfile,
       uploadAvatar,
+      uploadCover,
       changePassword,
       requestEmailVerify,
       requestEmailChange,

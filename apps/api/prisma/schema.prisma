@@ -20,11 +20,20 @@ model User {
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   deletedAt        DateTime?      @map("deleted_at") @db.Timestamptz(6)
-  avatarUrl        String?        @map("avatar_url")
+  avatarUrl     String?   @map("avatar_url")
+  coverUrl      String?   @map("cover_url")
+  churchId      String?   @map("church_id") @db.Uuid
+  churchCustom  String?   @map("church_custom")
+  photos        UserPhoto[]
   country          String?
   region           String?
   city             String?
-  fullName         String?        @map("full_name")
+  lastName      String?   @map("last_name")
+  firstName     String?   @map("first_name")
+  middleName    String?   @map("middle_name")
+  fullName      String?   @map("full_name") // собираем из трёх для совместимости (шапка/таб)
+  statusText    String?   @map("status_text") // приватная строка статуса (ADR-036)
+  isVerified    Boolean   @default(false) @map("is_verified") // верификация личности, MVP=false (ADR-036)
   birthDate        DateTime?      @map("birth_date") @db.Date
   phone            String?
   emailVerified    Boolean        @default(false) @map("email_verified")
@@ -35,6 +44,8 @@ model User {
 
   settings         UserSettings?
   emailVerifications EmailVerification[]
+  church        Church?   @relation(fields: [churchId], references: [id], onDelete: SetNull)
+  posts         Post[]
   churchMembers ChurchMember[]
   authIdentities   AuthIdentity[]
   refreshSessions  RefreshSession[]
@@ -508,6 +519,7 @@ model Church {
 
   members     ChurchMember[]
   photos      ChurchPhoto[]
+  users       User[]
 
   @@index([country, region, city])
   @@map("churches")
@@ -560,4 +572,37 @@ model VerificationToken {
 
   @@index([userId, purpose])
   @@map("verification_tokens")
+}
+
+// ==================== ФОТО ПОЛЬЗОВАТЕЛЯ: альбом и истории (ADR-034/036) ====================
+
+model UserPhoto {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  kind      String    @default("album") // album | story
+  url       String    // data-URI после клиентского сжатия
+  caption   String?
+  expiresAt DateTime? @map("expires_at") @db.Timestamptz(6) // story: +24 часа
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+  @@map("user_photos")
+}
+
+// ==================== ЛИЧНАЯ ЛЕНТА (стена профиля) ====================
+
+model Post {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  text       String
+  images     String[]  @default([]) // data-URI после клиентского сжатия (ADR-034)
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("posts")
 }

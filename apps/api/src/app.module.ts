@@ -6,6 +6,7 @@ import { HealthModule } from './health/health.module.js';
 import { BibleModule } from './bible/bible.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ChurchesModule } from './churches/churches.module.js';
+import { PostsModule } from './posts/posts.module.js';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 
 @Module({
@@ -16,6 +17,7 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
     BibleModule,
     AuthModule,
     ChurchesModule,
+    PostsModule,
   ],
   providers: [
     // Глобальная защита: все маршруты требуют JWT, кроме помеченных @Public()

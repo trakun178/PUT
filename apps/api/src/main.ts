@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
@@ -13,7 +14,10 @@ import { AppModule } from './app.module.js';
 import { HttpApiErrorFilter } from './common/http-api-error.filter.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Лимит тела 8mb: data-URI обложки и фото постов больше дефолтных 100kb,
+  // иначе Express отвечал 413 и загрузки «не грузились».
+  app.useBodyParser('json', { limit: '8mb' });
 
   app.setGlobalPrefix('api/v1');
   app.use(helmet({ contentSecurityPolicy: false }));
@@ -26,12 +30,10 @@ async function bootstrap() {
     standardHeaders: 'draft-7',
     legacyHeaders: false,
     handler: (_req: ExpressRequest, res: ExpressResponse) => {
-      res
-        .status(429)
-        .json({
-          code: 'too_many_requests',
-          message: 'Rate limit exceeded, try again later',
-        });
+      res.status(429).json({
+        code: 'too_many_requests',
+        message: 'Rate limit exceeded, try again later',
+      });
     },
   });
   app.use('/api/v1/auth/login', sensitiveLimiter);

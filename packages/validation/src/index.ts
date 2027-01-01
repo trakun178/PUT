@@ -41,7 +41,10 @@ export const loginSchema = z.object({
 });
 
 export const updateProfileSchema = z.object({
-  fullName: z.string().trim().min(1).max(80).optional(),
+  lastName: z.string().trim().min(1).max(60),
+  firstName: z.string().trim().min(1).max(60),
+  middleName: z.string().trim().max(60).optional(),
+  statusText: z.string().trim().max(200).optional(),
   country: z.string().trim().max(80).optional(),
   region: z.string().trim().max(80).optional(),
   city: z.string().trim().max(80).optional(),
@@ -51,6 +54,14 @@ export const updateProfileSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullable()
     .optional(),
+  churchId: z.string().uuid().nullable().optional(),
+  churchCustom: z.string().trim().max(120).optional(),
+});
+
+/** Пост личной ленты: текст + до 4 сжатых фото (data-URI). */
+export const postSchema = z.object({
+  text: z.string().trim().min(1).max(4000),
+  images: z.array(z.string().startsWith('data:image/').max(1_500_000)).max(4),
 });
 
 export const changePasswordSchema = z.object({
@@ -61,4 +72,16 @@ export const changePasswordSchema = z.object({
 /** Аватар: data-URI после клиентского сжатия (ADR-034), лимит ~300 КБ. */
 export const avatarSchema = z.object({
   dataUrl: z.string().startsWith('data:image/').max(400_000),
+});
+
+/** Обложка профиля: data-URI после клиентского сжатия (лимит шире аватара). */
+export const coverSchema = z.object({
+  dataUrl: z.string().startsWith('data:image/').max(1_500_000),
+});
+
+/** Фото альбома/истории: data-URI после клиентского сжатия (ADR-034). */
+export const photoSchema = z.object({
+  kind: z.enum(['album', 'story']),
+  dataUrl: z.string().startsWith('data:image/').max(1_500_000),
+  caption: z.string().trim().max(120).optional(),
 });
